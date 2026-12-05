@@ -189,14 +189,14 @@ test('buildBasketSyncedCohortRecord mirrors audited baskets 1:1 and preserves pe
       architecture: 'PoEM Merged Mining',
       invariants: [{ id: '01', score: 0.4 }, { id: '02', score: 0.5 }]
     },
-    DOGE: {
-      ticker: 'DOGE',
-      name: 'Dogecoin',
-      grade: 'C',
-      totalScore: 3.1,
+    BELLS: {
+      ticker: 'BELLS',
+      name: 'Bellscoin',
+      grade: 'C-',
+      totalScore: 2.45,
       consensusFamily: 'LINEAR_POW',
       architecture: 'AuxPoW Scrypt',
-      invariants: [{ id: '01', score: 0.9 }, { id: '02', score: 0.6 }]
+      invariants: [{ id: '01', score: 0.7 }, { id: '02', score: 0.25 }]
     }
   };
 
@@ -206,6 +206,7 @@ test('buildBasketSyncedCohortRecord mirrors audited baskets 1:1 and preserves pe
   assert.equal(syncedExtended.passed.length, preloadedPassCount + 2);
   assert.equal(syncedExtended.passed.find((a) => a.ticker === 'QUAI')?.liquidCycle, true);
   assert.equal(syncedExtended.passed.find((a) => a.ticker === 'DOGE')?.liquidCycle, false);
+  assert.equal(syncedExtended.passed.find((a) => a.ticker === 'BELLS')?.liquidCycle, false);
   assert.equal(syncedExtended.failed.find((a) => a.ticker === 'PI')?.liquidCycle, true);
   assert.equal(syncedExtended.passed.find((a) => a.ticker === 'BTC')?.snapshotSpot, 88888);
   assert.notEqual(
@@ -326,12 +327,12 @@ test('mergeResolvedEntriesIntoCohortRecord unlocks newly pulled custom audits so
     ...PRELOADED_AUDITS,
     DOGE: {
       ticker: 'DOGE',
-      name: 'Dogecoin',
-      grade: 'C',
-      totalScore: 3.1,
+      name: 'Dogecoin (AuxPoW Merged-Mined)',
+      grade: 'C-',
+      totalScore: 2.5,
       consensusFamily: 'LINEAR_POW',
       architecture: 'AuxPoW Scrypt',
-      invariants: [{ id: '01', score: 0.9 }, { id: '02', score: 0.6 }]
+      invariants: [{ id: '01', score: 0.7 }, { id: '02', score: 0.25 }]
     },
     TON: {
       ticker: 'TON',
@@ -465,9 +466,9 @@ test('resolveTimelineBaselineMode, historical resolveCohortBaselinePrice, and bu
   const withCustom = mergeResolvedEntriesIntoCohortRecord(serverBase, {
     DOGE: {
       ticker: 'DOGE',
-      name: 'Dogecoin',
-      grade: 'B',
-      auditScore: 4.23,
+      name: 'Dogecoin (AuxPoW Merged-Mined)',
+      grade: 'C-',
+      auditScore: 2.5,
       releasePrice: 0.0005,
       releaseLabel: "$0.0005 (Dec '13)",
       price180d: 0.14,

@@ -43,7 +43,7 @@ test('listArchivedAudits supports basket, category, and query filters strictly f
   );
   assert.deepEqual(
     overlays.map((a) => a.ticker).sort(),
-    ['GEEK', 'IGRA', 'LN', 'STX', 'USD']
+    ['DOGE', 'GEEK', 'IGRA', 'LN', 'STX', 'USD']
   );
 
   const failedZeroJoule = listArchivedAudits(

@@ -110,3 +110,81 @@ test('computeUniverseTelemetryForGrade enforces zero stars & zero movement on F 
   assert.ok(gradeD.vortexDurationSec > gradeC.vortexDurationSec);
   assert.ok(gradeC.vortexDurationSec > gradeA.vortexDurationSec);
 });
+
+test('projectStarFast matches projectGalaxyPoint coordinates, alpha, and tangent streak vector with zero heap allocation', async () => {
+  const {
+    SPIRAL_ARM_BASE_LUT,
+    evaluatePhysicsEquationPose,
+    projectStarFast
+  } = await import('./geniusUniverseField.ts');
+
+  const stars = createUniverseStars(60, 20261115);
+  const width = 1440;
+  const height = 900;
+  const cx = width * 0.5;
+  const cy = height * 0.5;
+  const maxRadius = Math.hypot(width, height) * 0.52;
+  const elapsedSec = 7.4;
+  const speedMult = 1.35;
+  const streakScale = 1.35;
+  const twinkleRate = 0.85 + Math.min(1.6, Math.max(0, streakScale) * 0.55);
+  const sinTwinkle = Math.sin(elapsedSec * twinkleRate);
+  const cosTwinkle = Math.cos(elapsedSec * twinkleRate);
+
+  const scratch = {
+    x: 0,
+    y: 0,
+    size: 0,
+    alpha: 0,
+    tailX0: 0,
+    tailY0: 0,
+    hasTail: false
+  };
+
+  for (const star of stars) {
+    const ref = projectGalaxyPoint(star, elapsedSec, width, height, speedMult, streakScale, cx, cy);
+    projectStarFast(
+      star,
+      elapsedSec,
+      maxRadius,
+      speedMult,
+      streakScale,
+      sinTwinkle,
+      cosTwinkle,
+      cx,
+      cy,
+      1,
+      scratch
+    );
+    assert.ok(Math.abs(scratch.x - ref.x) < 1e-6);
+    assert.ok(Math.abs(scratch.y - ref.y) < 1e-6);
+    assert.ok(Math.abs(scratch.alpha - ref.alpha) < 1e-6);
+
+    if (scratch.hasTail) {
+      const refX0 = ref.x - Math.cos(ref.angleRad) * ref.tailLength;
+      const refY0 = ref.y - Math.sin(ref.angleRad) * ref.tailLength;
+      assert.ok(Math.abs(scratch.tailX0 - refX0) < 1e-5);
+      assert.ok(Math.abs(scratch.tailY0 - refY0) < 1e-5);
+    }
+  }
+
+  assert.equal(SPIRAL_ARM_BASE_LUT.arms, 3);
+  assert.equal(SPIRAL_ARM_BASE_LUT.ux.length, 3 * (SPIRAL_ARM_BASE_LUT.steps + 1));
+
+  const eq = PHYSICS_EQUATION_SPRITES[0];
+  const poseRest = evaluatePhysicsEquationPose(eq, 0, width, height, true, 0.14);
+  assert.equal(poseRest.rotRad, 0);
+  assert.equal(poseRest.alpha, 0.14);
+
+  const poseMoving = evaluatePhysicsEquationPose(
+    eq,
+    eq.delaySec + eq.durationSec * 0.5,
+    width,
+    height,
+    false,
+    1.0
+  );
+  assert.ok(Math.abs(poseMoving.x - ((eq.xPct / 100) * width + eq.driftX)) < 1e-6);
+  assert.ok(Math.abs(poseMoving.y - ((eq.yPct / 100) * height + eq.driftY)) < 1e-6);
+});
+

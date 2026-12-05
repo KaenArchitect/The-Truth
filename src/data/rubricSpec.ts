@@ -2,6 +2,8 @@
 // DETERMINISTIC 6-INVARIANT THERMODYNAMIC RUBRIC, SCHEMAS & PHYSICS GUARDRAILS
 // ============================================================================
 
+import type { WhitepaperSourceMeta } from './whitepaperAndFissionAudit.ts';
+
 export type ConsensusFamily =
   | 'BLOCKDAG_POW'
   | 'LINEAR_POW'
@@ -88,8 +90,10 @@ export interface AuditData {
   originalAuthorUid?: string;
   archivedByUid?: string;
   isUpperLayerOverlayOrChannel?: boolean;
+  legacyUnsubordinatedClamp?: boolean;
   usesSecretTemplate?: boolean;
   auditedAtTimelineYear?: string;
+  whitepaperSource?: WhitepaperSourceMeta;
 }
 
 export interface InvariantLogEntry {
@@ -166,15 +170,15 @@ export const GRADING_RUBRIC_SPEC: RubricInvariantSpec[] = [
     brackets: [
       {
         range: '1.00',
-        rule: 'Immaculate empty-ledger Proof-of-Work genesis or naturally occurring cosmic element: 0 premine, 0 ICO, 0 venture allocations, 0 foundation reserve, 0% protocol tax, 0 administrative freeze keys, and 0 single-leader pool template monopoly.'
+        rule: 'Immaculate empty-ledger Layer-1 Proof-of-Work genesis or naturally occurring cosmic element: 0 premine, 0 ICO, 0 venture allocations, 0 foundation reserve, 0% protocol tax, 0 administrative freeze keys, and 0 single-leader pool template monopoly.'
       },
       {
-        range: '0.80–0.95',
-        rule: 'Zero-premine, zero-tax Proof-of-Work fair launch tempered by single-leader mining-pool template concentration (>50% across 2–3 pools), foundation coordination, or contentious hardfork governance.'
+        range: '0.80–0.98',
+        rule: 'Zero-premine, zero-tax Layer-1 Proof-of-Work fair launch tempered by single-leader mining-pool template concentration (>50% across 2–3 pools), foundation coordination, or contentious hardfork governance (0.80–0.95), OR sovereign zero-premine, zero-tax, admin-keyless Layer-2 protocols anchored to an A/A+ Proof-of-Work BlockDAG carrier along the Carrier-Grade Subordination Curve (<=0.98 on A+ Kaspa; bootstrapping via PoW-anchored archival/pruning-point snapshots does not reduce sovereignty).'
       },
       {
-        range: '0.45–0.75',
-        rule: 'Zero-premint Layer-1 overlays paired with founder-administered servers/indexers, or zero-token channel networks exhibiting hub-and-spoke liquidity routing concentration and custodial user migration.'
+        range: '0.45–0.76',
+        rule: 'Sovereign Layer-2 overlays subordinated to B/B+ sequential Proof-of-Work carriers along the Carrier-Grade Curve (<=0.76 on BTC, <=0.70 on LTC), zero-premine Auxiliary Proof-of-Work (AuxPoW) merged-mined chains subordinated to parent-carrier mining-pool work templates (<=0.75), zero-premint Layer-1 overlays paired with founder-administered servers/indexers, or zero-token channel networks exhibiting hub-and-spoke liquidity routing concentration and custodial user migration.'
       },
       {
         range: '0.00',
@@ -188,23 +192,23 @@ export const GRADING_RUBRIC_SPEC: RubricInvariantSpec[] = [
     brackets: [
       {
         range: '1.00',
-        rule: '100% untaxed, zero-premine, zero-preallocation, algorithm-dominant (>90% hardware share) dedicated-ASIC Proof-of-Work governed by a deterministic hard supply cap with zero insider energy arbitrage.'
+        rule: '100% untaxed, zero-premine, zero-preallocation, algorithm-dominant (>90% hardware share) dedicated-ASIC Layer-1 Proof-of-Work governed by a deterministic hard supply cap with zero insider energy arbitrage.'
       },
       {
-        range: '0.80–0.95',
-        rule: 'Genuine physical ore extraction and smelting energy under elastic geological supply, or zero-premine, zero-preallocation, untaxed Proof-of-Work with perpetual tail emission, merge-mined subsidy coupling, or general-purpose rentable CPU hardware.'
+        range: '0.80–0.98',
+        rule: 'Genuine physical ore extraction and smelting energy under elastic geological supply, zero-premine untaxed PRIMARY Layer-1 Proof-of-Work with bounded tail emission, primary parent-carrier work hosting AuxPoW child chains, or general-purpose rentable CPU hardware (0.80–0.95), OR sovereign zero-premine Layer-2 protocols settled 1:1 in native PoW carrier coin (without a separate 0-Joule token) bounded by the Carrier-Grade Subordination Curve (<=0.98 on A+ Kaspa, <=0.80 on B+ Bitcoin). Auxiliary merged-mined child chains NEVER qualify.'
       },
       {
         range: '0.55–0.75',
-        rule: 'Zero-premine, zero-preallocation, untaxed Proof-of-Work commanding a minority share (<5%) of a shared ASIC hardware fleet vulnerable to external majority hashrate swings or historical difficulty-adjustment gaming.'
+        rule: 'Zero-premine, zero-preallocation, untaxed standalone Proof-of-Work commanding a minority share (<5%) of a shared ASIC hardware fleet vulnerable to external majority hashrate swings or historical difficulty-adjustment gaming, or sovereign native-coin L2s bounded by a C+/B sequential PoW carrier curve.'
       },
       {
-        range: '0.10–0.35',
-        rule: 'Energy-Arbitraged PoW & Carrier-Backed Overlays: Proof-of-Work compromised by any genesis premine, token pre-allocation, or mandatory protocol developer tax—creating an internal energy arbitrage where zero-work insiders dilute unit energy density and extract value from miners’ expended electricity (0.15–0.30 premined/taxed PoW; 0.10–0.15 pre-allocated token on an L1 PoW carrier)—or zero-premint overlays anchored only to Layer-1 PoW carrier fees (0.35).'
+        range: '0.10–0.45',
+        rule: 'Energy-Arbitraged PoW, Standalone Inscription Tokens & AuxPoW/Channel Overlays: Zero-premint fair-mint inscription tokens lacking 1:1 native carrier backing (<=0.45, e.g., 0.35 KRC-20/BRC-20 fee mints), off-chain bilateral payment channels anchored to L1 funding UTXOs (<=0.35), Auxiliary Proof-of-Work (AuxPoW) merged-mined chains stamping CAuxPow proofs from parent-carrier templates at 0.00 marginal Joules (0.20–0.25 when paired with uncapped perpetual linear dilution; <=0.35 max under a hard supply cap), or Proof-of-Work / L2 tokens compromised by any genesis premine, token pre-allocation, or mandatory protocol developer tax (0.15–0.35 L1; 0.10–0.20 pre-allocated/taxed L2).'
       },
       {
         range: '0.00',
-        rule: 'Automatic Grade F: Zero-joule consensus architectures (PoS, DPoS, PPoS, PoH, PoA, FBA, PoX), single-sequencer rollups, fiat ledgers, or standalone pre-printed zero-joule tokens.'
+        rule: 'Automatic Grade F: Zero-joule consensus architectures (PoS, DPoS, PPoS, PoH, PoA, FBA, PoX), overlays built on zero-joule Grade-F L1 carriers, single-sequencer rollups without PoW settlement, fiat ledgers, or standalone pre-printed zero-joule tokens.'
       }
     ]
   },
@@ -214,15 +218,15 @@ export const GRADING_RUBRIC_SPEC: RubricInvariantSpec[] = [
     brackets: [
       {
         range: '1.00',
-        rule: 'Dominant cumulative Proof-of-Work Landauer heat barrier paired with trustless verification from Genesis (full header chain or cryptographic PoPoW) and plaintext arithmetic supply auditability.'
+        rule: 'Dominant cumulative Layer-1 Proof-of-Work Landauer heat barrier paired with trustless verification from Genesis (full header chain or cryptographic NiPoPoW + PoW-anchored pruning-point/archival state snapshot) and plaintext arithmetic supply auditability.'
       },
       {
-        range: '0.75–0.90',
-        rule: 'Nuclear binding energy stability (subject to density-matched bar cladding), Layer-1 Proof-of-Work payload sequencing with external state attestations, extension-block cut-through pruning, or cumulative Proof-of-Work paired with opaque cryptographic balance commitments.'
+        range: '0.75–0.98',
+        rule: 'Sovereign Layer-2 state roots and proofs anchored directly into an A/A+ 10+ BPS Proof-of-Work BlockDAG along the Carrier-Grade Curve (<=0.98 on A+ Kaspa; optional historical archival block retention and mandatory PoW-verified archival/pruning-point snapshot sync before joining the live DAG are cryptographically anchored and NEVER penalized), nuclear binding energy stability, L1-sequenced rollups on B+ sequential PoW (<=0.80), extension-block cut-through pruning, or cumulative standalone PoW paired with opaque balance commitments.'
       },
       {
         range: '0.50–0.70',
-        rule: 'Layer-1 Proof-of-Work inscriptions reliant on off-chain state indexers, off-chain bilateral state channels dependent on online watchtowers and dispute-window fraud proofs, minority-hash Proof-of-Work enforcing subjective rolling finality checkpoints, or chains with historical 51% reorganizations.'
+        rule: 'Auxiliary Proof-of-Work (AuxPoW) chains relying on parent-carrier coinbase Merkle header proofs without dedicated standalone hash expenditure (<=0.60), Layer-1 Proof-of-Work inscriptions reliant on unverified off-chain state indexers or mutable cloud databases, off-chain bilateral state channels dependent on online watchtowers and dispute-window fraud proofs, minority-hash Proof-of-Work enforcing subjective rolling finality checkpoints, or chains with historical 51% reorganizations.'
       },
       {
         range: '0.25–0.45',
@@ -230,7 +234,7 @@ export const GRADING_RUBRIC_SPEC: RubricInvariantSpec[] = [
       },
       {
         range: '0.00',
-        rule: 'Zero-joule validator signatures, Weak Subjectivity social checkpoints, rolling multi-day/epoch history deletion, cloud state snapshots, or permanently missing genesis ledgers.'
+        rule: 'Zero-joule validator signatures, Weak Subjectivity social checkpoints, rolling multi-day/epoch history deletion without cumulative PoW header proofs, unanchored cloud S3 state snapshots lacking PoW commitments, or permanently missing genesis ledgers.'
       }
     ]
   },
@@ -240,15 +244,15 @@ export const GRADING_RUBRIC_SPEC: RubricInvariantSpec[] = [
     brackets: [
       {
         range: '0.85–1.00',
-        rule: 'Per-block difficulty-adjusting Proof-of-Work BlockDAG: 0% halt across arbitrary fiber partitions and 0.0% honest block destruction upon cable resplice via deterministic graph merging (0.85–0.95 if external bridge exits pause).'
+        rule: 'Per-block difficulty-adjusting Proof-of-Work BlockDAG: 0% halt across arbitrary fiber partitions and 0.0% honest block destruction upon cable resplice via deterministic graph merging (1.00 native L1; up to 0.98 on sovereign Kaspa BlockDAG L2s inheriting Blue-Work merge + P2P pruning-point/archival snapshot sync; 0.85–0.92 if external multisig/staked bridge exits pause).'
       },
       {
         range: '0.55–0.75',
-        rule: 'Pure Nakamoto sequential Proof-of-Work (mines indefinitely across splits and reconverges, but orphans 100% of minority-hemisphere blocks on resplice) or physical bearer commodities (100% offline local barter, 0.0 TPS across blockaded oceans).'
+        rule: 'Pure Nakamoto standalone sequential Proof-of-Work (mines indefinitely across splits and reconverges, but orphans 100% of minority-hemisphere blocks on resplice), dual-boundary BlockDAG overlays where L1 transfers survive while centralized cloud APIs fail closed, or physical bearer commodities (100% offline local barter, 0.0 TPS across blockaded oceans).'
       },
       {
         range: '0.35–0.54',
-        rule: 'Dual-boundary systems where Layer-1 transfers survive while off-chain cloud services fail closed, interactive state-channel overlays vulnerable to timelock force-close congestion and resplice carrier reorgs, privacy chains where reorgs invalidate decoy rings, or rolling-checkpoint chains that permanently split during multi-hour partitions.'
+        rule: 'Overlays subordinated to sequential PoW carriers along the Carrier-Grade Curve (<=0.52 on BTC, <=0.47 on LTC), Auxiliary merged-mined (AuxPoW) chains dependent on parent-carrier pool template injection and minority nChainWork reorgs (<=0.50), interactive state-channel overlays vulnerable to timelock force-close congestion (<=0.50), privacy chains where reorgs invalidate decoy rings, or rolling-checkpoint chains that permanently split during multi-hour partitions.'
       },
       {
         range: '0.15–0.34',
@@ -256,7 +260,7 @@ export const GRADING_RUBRIC_SPEC: RubricInvariantSpec[] = [
       },
       {
         range: '0.00',
-        rule: 'Supermajority quorum protocols (66.7%–80% stake/signer thresholds) that flatline under continental partitions, chains with finite slot-density divergence horizons, or networks with global mainnet blackouts.'
+        rule: 'Supermajority quorum protocols (66.7%–80% stake/signer thresholds) that flatline under continental partitions, overlays on Grade-F zero-joule carriers, chains with finite slot-density divergence horizons, or networks with global mainnet blackouts.'
       }
     ]
   },
@@ -266,23 +270,23 @@ export const GRADING_RUBRIC_SPEC: RubricInvariantSpec[] = [
     brackets: [
       {
         range: '1.00',
-        rule: 'Stateless parallel Extended UTXO graph with native Layer-1 covenants, expressive smart-contract scripting, and succinct zero-knowledge verification opcodes at sub-second BlockDAG cadence with zero MEV locks or freeze hooks.'
+        rule: 'Native Layer-1 stateless parallel Extended UTXO graph with covenants, expressive smart-contract scripting, and succinct zero-knowledge verification opcodes at sub-second BlockDAG cadence with zero MEV locks or freeze hooks.'
       },
       {
-        range: '0.75–0.90',
-        rule: 'Stateless UTXO model upgraded with native Layer-1 covenants, UTXO-level token primitives, and bounded virtual-machine loops/functions constrained by a sequential single-chain block timer.'
+        range: '0.75–0.98',
+        rule: 'Sovereign stateless UTXO, ZK-verified, or vProg/covenant Layer-2 execution topologies anchored to an A/A+ BlockDAG carrier along the Carrier-Grade Curve (<=0.98 on A+ Kaspa, pruning historical execution witness behind PoW-anchored archival/pruning-point state commitments with zero MEV or freeze keys), OR native Layer-1 covenant UTXO models constrained by a sequential block timer (0.75–0.90).'
       },
       {
         range: '0.50–0.70',
-        rule: 'Clean stateless UTXO base with restricted Layer-1 scripting that pushes high-frequency commerce onto custodial/off-chain layers, or high-value-density physical matter pushed into custodial paper claims.'
+        rule: 'Clean stateless UTXO base with restricted Layer-1 scripting that pushes high-frequency commerce onto custodial/off-chain layers, covenant overlays on C+/B carriers, or high-value-density physical matter pushed into custodial paper claims.'
       },
       {
         range: '0.20–0.49',
-        rule: 'Unprogrammable sequential UTXO ledgers, interactive bilateral liquidity channels encumbered by inbound capacity exhaustion and hot-key watchtower risk, unpruneable stealth-output or nullifier state bloat, off-chain indexer inscription overlays, low-value-to-weight physical bulk, or shared-account VMs layered over Proof-of-Work.'
+        rule: 'Overlays bounded by sequential PoW carrier topology (<=0.48 on BTC/LTC), AuxPoW UTXO forks (<=0.45), interactive bilateral liquidity channels encumbered by inbound capacity exhaustion and hot-key watchtower risk (<=0.45), unpruneable stealth-output or nullifier state bloat, off-chain indexer inscription overlays, low-value-to-weight physical bulk, or shared-account VMs layered over Proof-of-Work.'
       },
       {
         range: '0.00',
-        rule: 'Mutable shared-account state trees subject to sequential write-lock contention, predatory MEV extraction, mandatory state-rent deposits, centralized off-chain batchers, or native Layer-1 freeze/clawback primitives.'
+        rule: 'Mutable zero-joule shared-account state trees subject to sequential write-lock contention, predatory MEV extraction, mandatory state-rent deposits, centralized off-chain batchers, or native freeze/clawback primitives.'
       }
     ]
   },
@@ -292,11 +296,11 @@ export const GRADING_RUBRIC_SPEC: RubricInvariantSpec[] = [
     brackets: [
       {
         range: '0.95–1.00',
-        rule: 'Native Layer-1 >=10 BPS parallel Proof-of-Work BlockDAG incorporating 100% of honest concurrent global hash work with zero orphan waste (M = 1.0) at fiber-optic propagation limits. Zero-joule off-chain signature exchanges cannot qualify.'
+        rule: 'Native Layer-1 >=10 BPS parallel Proof-of-Work BlockDAG incorporating 100% of honest concurrent global hash work with zero orphan waste (M = 1.0) at fiber-optic propagation limits (or up to 0.98 for sovereign single-pass L2s settling directly inside an A+ 10+ BPS BlockDAG under M_overlay <= η(G_L1)·M_L1 < 1.0). Zero-joule off-chain signature channels and AuxPoW chains NEVER qualify.'
       },
       {
-        range: '0.50–0.85',
-        rule: 'Native Layer-1 1–9 BPS parallel Proof-of-Work BlockDAG (M ≈ 1.0) with sub-second visibility and multi-parent work inclusion.'
+        range: '0.50–0.94',
+        rule: 'Native Layer-1 1–9 BPS parallel Proof-of-Work BlockDAG (M ≈ 1.0) with sub-second visibility and multi-parent work inclusion, or sovereign zk/covenant BlockDAG L2s settling batched validity proofs across multi-block sub-second windows (0.50–0.94, bounded <= η(G_L1)·M_L1).'
       },
       {
         range: '0.35–0.45',
@@ -304,15 +308,15 @@ export const GRADING_RUBRIC_SPEC: RubricInvariantSpec[] = [
       },
       {
         range: '0.20–0.30',
-        rule: 'Fast sequential Proof-of-Work encumbered by multi-block wallet spend locks or heavy zero-knowledge proof/scanning overhead, 600-second sequential Proof-of-Work capped under ~10 L1 TPS, or two-step commit/reveal overlays riding an M = 1.0 BlockDAG carrier.'
+        rule: 'Fast sequential Proof-of-Work encumbered by multi-block wallet spend locks or heavy zero-knowledge proof/scanning overhead, 600-second sequential Proof-of-Work capped under ~10 L1 TPS, sovereign rollups on 150s Scrypt PoW (<=0.27), or two-step commit/reveal inscription overlays riding an M = 1.0 BlockDAG carrier (0.20–0.30).'
       },
       {
         range: '0.05–0.18',
-        rule: 'Carrier-Subordinated Overlays (M_overlay < M_L1 < 1.0) & Physical Freight: Off-chain payment/state channels (0-Joule promissory signature hops encumbered by multi-hour/day timelocks and throttled Layer-1 exit blocks), Layer-1-sequenced rollups with secondary zero-joule attestation latency, or physical armored freight logistics (0.0 digital BPS). An overlay can never exceed its Layer-1 settlement carrier.'
+        rule: 'Sequential-Carrier Overlays, Off-Chain Channels, AuxPoW Merged-Mined Chains & Physical Freight: Overlays subordinated to 600s sequential PoW carriers along the Carrier-Grade Curve (<=0.16 on BTC), zero-marginal-joule Auxiliary Proof-of-Work (AuxPoW) chains stamping blocks from parent-carrier templates (<=0.18, M_aux < M_carrier < 1.0), interactive off-chain payment/state channels (<=0.15–0.18), L2s throttled by secondary Proof-of-Stake attester committees, or physical armored freight logistics (0.03–0.10).'
       },
       {
         range: '0.00',
-        rule: 'All standalone zero-joule consensus protocols and centralized sequencers (0 Joules of accepted Proof-of-Work yields M = 0).'
+        rule: 'All standalone zero-joule consensus protocols, overlays on Grade-F zero-joule carriers, and centralized sequencers (0 Joules of accepted Proof-of-Work yields M = 0).'
       }
     ]
   }
@@ -326,6 +330,7 @@ export const QUICK_TICKERS: string[] = [
   'XAG',
   'BCH',
   'XMR',
+  'DOGE',
   'GEEK',
   'IGRA',
   'LN',
@@ -441,6 +446,16 @@ export const ALIAS_MAP: Record<string, string> = {
   CARDANO: 'ADA',
   AVALANCHE: 'AVAX',
   DOGECOIN: 'DOGE',
+  NAMECOIN: 'NMC',
+  ELASTOS: 'ELA',
+  ROOTSTOCK: 'RSK',
+  SYSCOIN: 'SYS',
+  FRACTALBITCOIN: 'FB',
+  BELLS: 'BEL',
+  BELLSCOIN: 'BEL',
+  PEPECOIN: 'PEP',
+  LUCKYCOIN: 'LKY',
+  JUNKCOIN: 'JKC',
   CHAINLINK: 'LINK',
   POLKADOT: 'DOT',
   COSMOS: 'ATOM',
@@ -1495,6 +1510,107 @@ export function sanitizeInvLogsMap(raw: unknown): Record<string, InvariantLogEnt
   return result;
 }
 
+function reconcileClampedAuditProse(
+  invs: InvariantData[],
+  originalScores: number[],
+  rawConclusion: string,
+  originalTotal: number,
+  newTotal: number,
+  newGrade: string,
+  meta: {
+    ticker: string;
+    name: string;
+    architecture: string;
+    certainty: string;
+    usesSecretTemplate?: boolean;
+    timelineYear?: string;
+    existingGeniusParagraphs?: string[];
+  }
+): { invariants: InvariantData[]; conclusion: string; geniusParagraphs?: string[] } {
+  const updatedInvs = invs.map((inv, idx) => {
+    const oldS = originalScores[idx];
+    const newS = Number(inv.score) || 0;
+    if (!Number.isFinite(oldS) || Math.abs(oldS - newS) < 0.005) {
+      return inv;
+    }
+    const oldFixed2 = oldS.toFixed(2);
+    const oldTrimmed = String(Number(oldFixed2));
+    const newFixed2 = newS.toFixed(2);
+    const scoreSlashRegex = new RegExp(
+      `(?:${oldFixed2.replace('.', '\\.')}|${oldTrimmed.replace('.', '\\.')})\\s*/\\s*1\\.00?`,
+      'g'
+    );
+    const patchText = (txt: string | undefined): string | undefined => {
+      if (!txt) return txt;
+      return txt.replace(scoreSlashRegex, `${newFixed2} / 1.00`);
+    };
+    return {
+      ...inv,
+      paragraph: patchText(inv.paragraph) || inv.paragraph,
+      geniusParagraph: patchText(inv.geniusParagraph) || inv.geniusParagraph
+    };
+  });
+
+  let patchedConclusion = String(rawConclusion || '');
+  if (patchedConclusion) {
+    updatedInvs.forEach((inv, idx) => {
+      const idStr = `0${idx + 1}`;
+      const newFixed2 = (Number(inv.score) || 0).toFixed(2);
+      patchedConclusion = patchedConclusion.replace(
+        new RegExp(`\\b${idStr}:\\s*\\d+\\.\\d+\\b`, 'g'),
+        `${idStr}: ${newFixed2}`
+      );
+    });
+    if (Number.isFinite(originalTotal) && Math.abs(originalTotal - newTotal) >= 0.005) {
+      const oldTot2 = originalTotal.toFixed(2);
+      const oldTotTrim = String(Number(oldTot2));
+      const newTot2 = formatScore(newTotal);
+      patchedConclusion = patchedConclusion
+        .replace(
+          new RegExp(
+            `(?:${oldTot2.replace('.', '\\.')}|${oldTotTrim.replace('.', '\\.')})\\s*(out of|\\/)\\s*6\\.00?`,
+            'gi'
+          ),
+          `${newTot2} $1 6.00`
+        )
+        .replace(
+          /\b(grade of|Grade)\s+[ABCDF][+-]?(?=[\s.,;)']|$)/g,
+          `$1 ${newGrade}`
+        );
+    }
+  }
+
+  const numericYear =
+    meta.timelineYear && /^\d{4}$/.test(meta.timelineYear)
+      ? Number(meta.timelineYear)
+      : undefined;
+  const rebuiltGenius =
+    Array.isArray(meta.existingGeniusParagraphs) && meta.existingGeniusParagraphs.length > 0
+      ? buildCanonicalGeniusParagraphs(
+          {
+            ticker: meta.ticker,
+            name: meta.name,
+            architecture: meta.architecture,
+            certainty: meta.certainty,
+            totalScore: newTotal,
+            grade: newGrade,
+            conclusion: patchedConclusion,
+            invariants: updatedInvs
+          },
+          {
+            preserveSecretGeniusProse: meta.usesSecretTemplate === true,
+            maxYear: numericYear
+          }
+        )
+      : undefined;
+
+  return {
+    invariants: updatedInvs,
+    conclusion: patchedConclusion,
+    ...(rebuiltGenius ? { geniusParagraphs: rebuiltGenius } : {})
+  };
+}
+
 export function enforceEnergyArbitrageLawOnAudit(rawAuditObj: AuditData): AuditData {
   const auditObj = sanitizeAuditData(rawAuditObj);
   if (!auditObj || !Array.isArray(auditObj.invariants) || auditObj.invariants.length < 6) {
@@ -1532,6 +1648,8 @@ export function enforceEnergyArbitrageLawOnAudit(rawAuditObj: AuditData): AuditD
   ).slice(0, 20);
 
   const invs = auditObj.invariants.map((inv) => ({ ...inv }));
+  const originalScores = invs.map((inv) => Number(inv?.score) || 0);
+  const originalTotal = Number(auditObj.totalScore) || 0;
   let sovScore = Number(invs[0]?.score ?? 1);
   const costScore = Number(invs[1]?.score ?? 0);
 
@@ -1545,14 +1663,56 @@ export function enforceEnergyArbitrageLawOnAudit(rawAuditObj: AuditData): AuditD
           auditObj.architecture || ''
         )));
 
-  if (costScore <= 0 || (isFiatCurrency && !isHistoricalSpecieEra)) {
+  const extraTelemetryContext = invs
+    .map((inv) => `${inv?.telemetry || ''} ${inv?.quickSummary || ''}`)
+    .join(' ');
+  const isAuxPowOverlay =
+    !isPhysicalMetal &&
+    !isFiatCurrency &&
+    isAuxPowMergedMinedAsset(
+      auditObj.name,
+      auditObj.architecture,
+      effectiveTk,
+      extraTelemetryContext,
+      auditObj.auditedAtTimelineYear
+    );
+  const archAndText = `${auditObj.name || ''} ${auditObj.architecture || ''} ${extraTelemetryContext}`.toUpperCase();
+  const isPrimaryCarrier = PRIMARY_POW_CARRIER_TICKER_SET.has(effectiveTk);
+  const isOverlay =
+    !isPhysicalMetal &&
+    !isPrimaryCarrier &&
+    (isAuxPowOverlay ||
+      auditObj.isUpperLayerOverlayOrChannel === true ||
+      isOverlayArchitectureText(
+        auditObj.name,
+        auditObj.architecture,
+        extraTelemetryContext,
+        effectiveTk,
+        auditObj.auditedAtTimelineYear
+      ));
+  const resolvedParentTk = isOverlay
+    ? resolveParentCarrierTicker(auditObj, extraTelemetryContext)
+    : null;
+  const overlayCurve = isOverlay
+    ? computeCarrierSubordinationCurve(resolvedParentTk, {
+        timelineYear: auditObj.auditedAtTimelineYear,
+        fallbackConsensusFamily: auditObj.consensusFamily
+      })
+    : null;
+  const isZeroJouleCarrierOverlay = Boolean(
+    overlayCurve && !isHistoricalSpecieEra && overlayCurve.retentionFactor <= 0
+  );
+
+  if (costScore <= 0 || (isFiatCurrency && !isHistoricalSpecieEra) || isZeroJouleCarrierOverlay) {
     return {
       ...auditObj,
       ticker: effectiveTk || auditObj.ticker,
       ...(mergedAliases.length > 0 ? { queryAliases: mergedAliases } : {}),
       ...(isPhysicalMetal
         ? { consensusFamily: 'PHYSICAL_COMMODITY' as const, isUpperLayerOverlayOrChannel: false }
-        : isFiatCurrency
+        : isFiatCurrency || isZeroJouleCarrierOverlay
+        ? { consensusFamily: 'ZERO_JOULE_BFT' as const, isUpperLayerOverlayOrChannel: true }
+        : isAuxPowOverlay
         ? { consensusFamily: 'ZERO_JOULE_BFT' as const, isUpperLayerOverlayOrChannel: true }
         : {}),
       invariants: invs.map((i) => ({ ...i, score: 0 })),
@@ -1566,24 +1726,132 @@ export function enforceEnergyArbitrageLawOnAudit(rawAuditObj: AuditData): AuditD
     invs[0] = { ...invs[0], score: 0 };
   }
 
+  const mentionsPremineOrPrealloc =
+    /\b(PREMINE|PRE-MINE|PREMINT|PRE-MINT|PREALLOCAT|PRE-ALLOCAT|ICO|VC|VENTURE|FOUNDATION RESERVE)\b/.test(
+      archAndText
+    );
+
+  const wasLegacyUnsubordinatedAuxPow =
+    isAuxPowOverlay &&
+    (auditObj.legacyUnsubordinatedClamp === true ||
+      auditObj.isUpperLayerOverlayOrChannel !== true ||
+      originalScores[1] > 0.35 ||
+      originalScores[2] > 0.65 ||
+      originalScores[5] > 0.18);
+
   if (sovScore <= 0) {
-    const archAndText = `${auditObj.name || ''} ${auditObj.architecture || ''} ${
-      invs[0]?.telemetry || ''
-    } ${invs[0]?.quickSummary || ''}`.toUpperCase();
-    const mentionsPremineOrPrealloc =
-      /\b(PREMINE|PRE-MINE|PREMINT|PRE-MINT|PREALLOCAT|PRE-ALLOCAT|ICO|VC|VENTURE|FOUNDATION RESERVE)\b/.test(
-        archAndText
-      );
-    const isOverlay =
-      !isPhysicalMetal &&
-      /\b(LIGHTNING|STATE CHANNEL|PAYMENT CHANNEL|HTLC|PTLC|ROLLUP|KRC-20|BRC-20|RUNES|SIDECHAIN|LAYER-2|LAYER 2|\bL2\b|\bLN\b)\b/.test(
-        archAndText
-      );
-    const maxAllowedCostFloor = mentionsPremineOrPrealloc ? (isOverlay ? 0.15 : 0.3) : 0.35;
+    const maxAllowedCostFloor = isHistoricalSpecieEra
+      ? 0.35
+      : mentionsPremineOrPrealloc
+      ? isOverlay
+        ? 0.15
+        : 0.3
+      : isOverlay
+      ? 0.2
+      : 0.35;
     if (costScore > maxAllowedCostFloor) {
       invs[1] = {
         ...invs[1],
         score: maxAllowedCostFloor
+      };
+    }
+  }
+
+  if (isAuxPowOverlay) {
+    const uncappedAuxPow = hasUncappedPerpetualDilution(
+      auditObj.name,
+      auditObj.architecture,
+      effectiveTk,
+      extraTelemetryContext
+    );
+    if (sovScore > 0) {
+      sovScore = Number(Math.min(0.75, sovScore).toFixed(2));
+      invs[0] = { ...invs[0], score: sovScore };
+      const maxAuxCostFloor = uncappedAuxPow ? 0.25 : 0.35;
+      invs[1] = {
+        ...invs[1],
+        score: Number(Math.min(maxAuxCostFloor, Number(invs[1]?.score) || 0).toFixed(2))
+      };
+    }
+    invs[2] = {
+      ...invs[2],
+      score: Number(Math.min(0.6, Number(invs[2]?.score) || 0).toFixed(2))
+    };
+    invs[3] = {
+      ...invs[3],
+      score: Number(Math.min(0.5, Number(invs[3]?.score) || 0).toFixed(2))
+    };
+    invs[4] = {
+      ...invs[4],
+      score: Number(Math.min(0.45, Number(invs[4]?.score) || 0).toFixed(2))
+    };
+    invs[5] = {
+      ...invs[5],
+      score: Number(Math.max(0.05, Math.min(0.18, Number(invs[5]?.score) || 0)).toFixed(2))
+    };
+  } else if (isOverlay && overlayCurve && !isHistoricalSpecieEra) {
+    const isChannel = isOffChainChannelOverlayAsset(
+      auditObj.name,
+      auditObj.architecture,
+      effectiveTk,
+      extraTelemetryContext
+    );
+    const isPureInscription = isPureInscriptionTokenOverlay(
+      auditObj.name,
+      auditObj.architecture,
+      effectiveTk,
+      extraTelemetryContext
+    );
+    const ceilings = [...overlayCurve.invariantCeilings] as [
+      number,
+      number,
+      number,
+      number,
+      number,
+      number
+    ];
+    if (isChannel) {
+      ceilings[0] = Math.min(ceilings[0], 0.75);
+      ceilings[1] = Math.min(ceilings[1], 0.35);
+      ceilings[2] = Math.min(ceilings[2], 0.65);
+      ceilings[3] = Math.min(
+        ceilings[3],
+        overlayCurve.carrierConsensusFamily === 'BLOCKDAG_POW' ? 0.7 : 0.5
+      );
+      ceilings[4] = Math.min(ceilings[4], 0.45);
+      ceilings[5] = Math.max(
+        0.05,
+        Math.min(
+          ceilings[5],
+          Number((overlayCurve.carrierScores[5] - 0.05).toFixed(2)),
+          overlayCurve.carrierConsensusFamily === 'BLOCKDAG_POW' ? 0.25 : 0.18
+        )
+      );
+    } else if (isPureInscription) {
+      ceilings[1] = Math.min(ceilings[1], 0.45);
+      ceilings[5] = Math.min(
+        ceilings[5],
+        overlayCurve.carrierConsensusFamily === 'BLOCKDAG_POW' ? 0.3 : 0.18
+      );
+    }
+
+    if (sovScore > 0) {
+      sovScore = Number(Math.min(ceilings[0], sovScore).toFixed(2));
+      invs[0] = { ...invs[0], score: sovScore };
+      invs[1] = {
+        ...invs[1],
+        score: Number(Math.min(ceilings[1], Number(invs[1]?.score) || 0).toFixed(2))
+      };
+    } else {
+      invs[1] = {
+        ...invs[1],
+        score: Number(Math.min(ceilings[1], Number(invs[1]?.score) || 0).toFixed(2))
+      };
+    }
+    for (let k = 2; k <= 5; k++) {
+      invs[k] = {
+        ...invs[k],
+        score: Number(Math.min(ceilings[k], Number(invs[k]?.score) || 0).toFixed(2))
       };
     }
   }
@@ -1597,14 +1865,54 @@ export function enforceEnergyArbitrageLawOnAudit(rawAuditObj: AuditData): AuditD
     sovScore
   );
 
+  const anyScoreClamped = invs.some(
+    (inv, idx) => Math.abs((Number(inv.score) || 0) - originalScores[idx]) >= 0.005
+  );
+  const reconciled = anyScoreClamped
+    ? reconcileClampedAuditProse(
+        invs,
+        originalScores,
+        auditObj.conclusion,
+        originalTotal,
+        exactTotal,
+        recalibratedGrade,
+        {
+          ticker: effectiveTk || auditObj.ticker,
+          name: auditObj.name,
+          architecture: auditObj.architecture,
+          certainty: auditObj.certainty,
+          usesSecretTemplate: auditObj.usesSecretTemplate,
+          timelineYear: auditObj.auditedAtTimelineYear,
+          existingGeniusParagraphs: auditObj.geniusParagraphs
+        }
+      )
+    : {
+        invariants: invs,
+        conclusion: auditObj.conclusion,
+        ...(auditObj.geniusParagraphs ? { geniusParagraphs: auditObj.geniusParagraphs } : {})
+      };
+
   return {
     ...auditObj,
     ticker: effectiveTk || auditObj.ticker,
     ...(mergedAliases.length > 0 ? { queryAliases: mergedAliases } : {}),
     ...(isPhysicalMetal
       ? { consensusFamily: 'PHYSICAL_COMMODITY' as const, isUpperLayerOverlayOrChannel: false }
+      : isAuxPowOverlay
+      ? {
+          consensusFamily: (sovScore <= 0 ? 'ENERGY_ARBITRAGED_POW' : 'LINEAR_POW') as ConsensusFamily,
+          isUpperLayerOverlayOrChannel: true,
+          ...(wasLegacyUnsubordinatedAuxPow ? { legacyUnsubordinatedClamp: true } : {})
+        }
+      : isOverlay && overlayCurve?.carrierConsensusFamily === 'BLOCKDAG_POW' && exactTotal > 0
+      ? {
+          consensusFamily: 'BLOCKDAG_POW' as const,
+          isUpperLayerOverlayOrChannel: true
+        }
       : {}),
-    invariants: invs,
+    invariants: reconciled.invariants,
+    conclusion: reconciled.conclusion,
+    ...(reconciled.geniusParagraphs ? { geniusParagraphs: reconciled.geniusParagraphs } : {}),
     totalScore: exactTotal,
     grade: recalibratedGrade
   };
@@ -1614,6 +1922,7 @@ function scoreCanonicalCandidatePriority(item: AuditData): number {
   let score = 0;
   if (item.consensusFamily === 'PHYSICAL_COMMODITY') score += 10_000_000_000;
   if (item.isUpperLayerOverlayOrChannel !== true) score += 1_000_000_000;
+  if (item.legacyUnsubordinatedClamp === true) score -= 2_000_000_000;
   score += Math.min(999, Number(item.archiveRevision) || 0) * 1_000_000;
   const ts = Number(item.archivedAtMs) || 0;
   if (ts > 0) score += Math.floor(ts / 1000) % 1_000_000;
@@ -1674,6 +1983,165 @@ export function canonicalizeAuditsCollection(
         : {})
     };
   });
+
+  // Cross-asset Curve-Based Carrier Subordination Law:
+  // 1) AuxPoW merged-mined chains stay strictly subordinated below their parent carrier (DOGE/BEL/PEP < LTC; NMC/ELA/RSK/SYS/FB < BTC).
+  // 2) Sovereign & ecosystem L2 overlays dynamically scale along their live parent carrier's grade curve: M_overlay <= η(G_carrier) * M_carrier < M_carrier.
+  Object.keys(result).forEach((tk) => {
+    const item = result[tk];
+    if (!item || item.totalScore <= 0) return;
+    if (PRIMARY_POW_CARRIER_TICKER_SET.has(tk)) return;
+    if (isPhysicalMetalAuditPayload(item.name, item.architecture, item.ticker, item.consensusFamily)) {
+      return;
+    }
+
+    const extraText = item.invariants
+      .map((inv) => `${inv?.telemetry || ''} ${inv?.quickSummary || ''}`)
+      .join(' ');
+    const isAuxPow = isAuxPowMergedMinedAsset(
+      item.name,
+      item.architecture,
+      item.ticker,
+      extraText,
+      item.auditedAtTimelineYear
+    );
+    const isOverlayItem =
+      isAuxPow ||
+      item.isUpperLayerOverlayOrChannel === true ||
+      isOverlayArchitectureText(
+        item.name,
+        item.architecture,
+        extraText,
+        item.ticker,
+        item.auditedAtTimelineYear
+      );
+    if (!isOverlayItem) return;
+
+    const parentTk = resolveParentCarrierTicker(item, extraText);
+    const parent = parentTk ? result[parentTk] : undefined;
+    if (!parent || !Array.isArray(parent.invariants) || parent.invariants.length < 6) {
+      return;
+    }
+
+    const beforeScores = item.invariants.map((inv) => Number(inv.score) || 0);
+    const beforeTotal = item.totalScore;
+
+    if (parent.totalScore <= 0 || (Number(parent.invariants[1]?.score) || 0) <= 0) {
+      const zeroedInvs = item.invariants.map((inv) => ({ ...inv, score: 0 }));
+      const reconciledZero = reconcileClampedAuditProse(
+        zeroedInvs,
+        beforeScores,
+        item.conclusion,
+        beforeTotal,
+        0,
+        'F',
+        {
+          ticker: item.ticker,
+          name: item.name,
+          architecture: item.architecture,
+          certainty: item.certainty,
+          usesSecretTemplate: item.usesSecretTemplate,
+          timelineYear: item.auditedAtTimelineYear,
+          existingGeniusParagraphs: item.geniusParagraphs
+        }
+      );
+      result[tk] = {
+        ...item,
+        consensusFamily: 'ZERO_JOULE_BFT',
+        isUpperLayerOverlayOrChannel: true,
+        invariants: reconciledZero.invariants,
+        conclusion: reconciledZero.conclusion,
+        ...(reconciledZero.geniusParagraphs
+          ? { geniusParagraphs: reconciledZero.geniusParagraphs }
+          : {}),
+        totalScore: 0,
+        grade: 'F'
+      };
+      return;
+    }
+
+    const pScores = parent.invariants.map((inv) => Number(inv.score) || 0);
+    let clampedInvs: InvariantData[];
+
+    if (isAuxPow) {
+      const uncapped = hasUncappedPerpetualDilution(
+        item.name,
+        item.architecture,
+        item.ticker,
+        extraText
+      );
+      clampedInvs = item.invariants.map((inv, idx) => {
+        let s = Number(inv.score) || 0;
+        const p = pScores[idx] ?? 1;
+        if (idx === 0) {
+          s = s <= 0 ? 0 : Math.min(s, Math.min(0.75, Math.max(0.1, Number((p - 0.05).toFixed(2)))));
+        } else if (idx === 1) {
+          s = Math.min(
+            s,
+            Math.min(uncapped ? 0.25 : 0.35, Math.max(0.1, Number((p - 0.15).toFixed(2))))
+          );
+        } else if (idx === 2) {
+          s = Math.min(s, Math.min(0.6, Math.max(0.25, Number((p - 0.05).toFixed(2)))));
+        } else if (idx === 3) {
+          s = Math.min(s, Math.min(0.5, Math.max(0.2, Number((p - 0.05).toFixed(2)))));
+        } else if (idx === 4) {
+          s = Math.min(s, Math.min(0.45, Math.max(0.15, Number((p - 0.05).toFixed(2)))));
+        } else if (idx === 5) {
+          s = Math.min(s, Math.min(0.18, Math.max(0.05, Number((p - 0.05).toFixed(2)))));
+        }
+        return { ...inv, score: Number(s.toFixed(2)) };
+      });
+    } else {
+      const liveCurve = computeCarrierSubordinationCurve(parent, {
+        timelineYear: item.auditedAtTimelineYear,
+        fallbackConsensusFamily: parent.consensusFamily
+      });
+      clampedInvs = item.invariants.map((inv, idx) => {
+        const cur = Number(inv.score) || 0;
+        const cap = liveCurve.invariantCeilings[idx] ?? 0.98;
+        const nextScore = idx === 0 && cur <= 0 ? 0 : Number(Math.min(cur, cap).toFixed(2));
+        return { ...inv, score: nextScore };
+      });
+    }
+
+    const newSum = Number(
+      clampedInvs.reduce((acc, inv) => acc + (Number(inv.score) || 0), 0).toFixed(2)
+    );
+    const newGrade = deriveGradeFromTotal(newSum, clampedInvs[1].score, clampedInvs[0].score);
+    const changed = clampedInvs.some(
+      (inv, idx) => Math.abs((Number(inv.score) || 0) - beforeScores[idx]) >= 0.005
+    );
+    if (!changed) return;
+
+    const reconciled = reconcileClampedAuditProse(
+      clampedInvs,
+      beforeScores,
+      item.conclusion,
+      beforeTotal,
+      newSum,
+      newGrade,
+      {
+        ticker: item.ticker,
+        name: item.name,
+        architecture: item.architecture,
+        certainty: item.certainty,
+        usesSecretTemplate: item.usesSecretTemplate,
+        timelineYear: item.auditedAtTimelineYear,
+        existingGeniusParagraphs: item.geniusParagraphs
+      }
+    );
+
+    result[tk] = {
+      ...item,
+      isUpperLayerOverlayOrChannel: true,
+      invariants: reconciled.invariants,
+      conclusion: reconciled.conclusion,
+      ...(reconciled.geniusParagraphs ? { geniusParagraphs: reconciled.geniusParagraphs } : {}),
+      totalScore: newSum,
+      grade: newGrade
+    };
+  });
+
   return result;
 }
 
@@ -1728,58 +2196,166 @@ export function clampSingleInvariantByPhysics(
   if (isHistoricalSpecieTarget && invIdx === 0) {
     return 0;
   }
-  const archAndNameText = `${targetAudit?.name || ''} ${targetAudit?.architecture || ''} ${
-    targetAudit?.ticker || ''
-  }`.toUpperCase();
+  const extraInvContext = Array.isArray(targetAudit?.invariants)
+    ? targetAudit.invariants.map((i) => `${i?.telemetry || ''} ${i?.quickSummary || ''}`).join(' ')
+    : '';
+  const isAuxPowOverlay =
+    !isPhysicalMetal &&
+    !isFiatPayload &&
+    isAuxPowMergedMinedAsset(
+      targetAudit?.name,
+      targetAudit?.architecture,
+      targetAudit?.ticker,
+      extraInvContext,
+      targetAudit?.auditedAtTimelineYear
+    );
+  const canonicalTargetTk = resolveCanonicalAssetTicker(
+    String(targetAudit?.ticker || '')
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, '')
+  );
+  const isPrimaryCarrier = PRIMARY_POW_CARRIER_TICKER_SET.has(canonicalTargetTk);
   const isOverlay =
     !isPhysicalMetal &&
-    /\b(LIGHTNING|STATE CHANNEL|PAYMENT CHANNEL|HTLC|PTLC|ROLLUP|KRC-20|BRC-20|RUNES|SIDECHAIN|LAYER-2|LAYER 2|\bL2\b|\bLN\b)\b/.test(
-      archAndNameText
-    );
+    !isPrimaryCarrier &&
+    (isAuxPowOverlay ||
+      targetAudit?.isUpperLayerOverlayOrChannel === true ||
+      isOverlayArchitectureText(
+        targetAudit?.name,
+        targetAudit?.architecture,
+        extraInvContext,
+        targetAudit?.ticker,
+        targetAudit?.auditedAtTimelineYear
+      ));
   const hasPremineOrPrealloc = flags.hasGenesisPremineOrVcOrIco === true;
   const hasDevTaxOrKillSwitch = flags.hasProtocolDevTaxOrKillSwitch === true;
   const isSovereigntyCompromised =
     currentSovereignty <= 0 || hasPremineOrPrealloc || hasDevTaxOrKillSwitch;
 
+  const parentTk = isOverlay ? resolveParentCarrierTicker(targetAudit, extraInvContext) : null;
+  const overlayCurve = isOverlay
+    ? computeCarrierSubordinationCurve(parentTk, {
+        timelineYear: targetAudit?.auditedAtTimelineYear,
+        carrierLayerOneVelocityCap: flags.carrierLayerOneVelocityCap,
+        fallbackConsensusFamily: fam
+      })
+    : null;
+
+  if (isOverlay && overlayCurve && !isHistoricalSpecieTarget && overlayCurve.retentionFactor <= 0) {
+    return 0;
+  }
+
+  const isChannelOverlay =
+    isOverlay &&
+    isOffChainChannelOverlayAsset(
+      targetAudit?.name,
+      targetAudit?.architecture,
+      targetAudit?.ticker,
+      extraInvContext
+    );
+  const isPureInscription =
+    isOverlay &&
+    isPureInscriptionTokenOverlay(
+      targetAudit?.name,
+      targetAudit?.architecture,
+      targetAudit?.ticker,
+      extraInvContext
+    );
+
   if (invIdx === 0) {
     if (hasPremineOrPrealloc || hasDevTaxOrKillSwitch) {
       return 0;
     }
-    if (isOverlay) proposed = Math.min(0.75, proposed);
+    if (isAuxPowOverlay || isChannelOverlay) {
+      proposed = Math.min(0.75, proposed);
+    }
+    if (isOverlay && overlayCurve) {
+      proposed = Math.min(overlayCurve.invariantCeilings[0], proposed);
+    }
   } else if (invIdx === 1) {
     if (hasPremineOrPrealloc) {
       proposed = Math.min(isOverlay ? 0.15 : 0.3, proposed);
     } else if (isSovereigntyCompromised) {
       proposed = Math.min(isOverlay ? 0.2 : 0.35, proposed);
-    } else if (isOverlay) {
+    } else if (isAuxPowOverlay) {
+      const uncapped = hasUncappedPerpetualDilution(
+        targetAudit?.name,
+        targetAudit?.architecture,
+        targetAudit?.ticker,
+        extraInvContext
+      );
+      proposed = Math.min(uncapped ? 0.25 : 0.35, proposed);
+    } else if (isChannelOverlay) {
       proposed = Math.min(0.35, proposed);
+    } else if (isPureInscription) {
+      proposed = Math.min(0.45, proposed);
+    }
+    if (isOverlay && overlayCurve) {
+      proposed = Math.min(overlayCurve.invariantCeilings[1], proposed);
     }
     if (fam === 'PHYSICAL_COMMODITY') proposed = Math.min(0.95, proposed);
   } else if (invIdx === 2) {
-    if (fam === 'BLOCKDAG_POW' && isOverlay) proposed = Math.min(0.85, proposed);
-    if (fam === 'LINEAR_POW' && isOverlay) proposed = Math.min(0.65, proposed);
+    if (isAuxPowOverlay) proposed = Math.min(0.6, proposed);
+    if (isChannelOverlay) proposed = Math.min(0.65, proposed);
+    if (isOverlay && overlayCurve) {
+      proposed = Math.min(overlayCurve.invariantCeilings[2], proposed);
+    }
     if (fam === 'PHYSICAL_COMMODITY') proposed = Math.min(0.92, proposed);
   } else if (invIdx === 3) {
-    if (fam === 'BLOCKDAG_POW' && isOverlay) proposed = Math.min(0.9, proposed);
-    if (fam === 'LINEAR_POW' && isOverlay) proposed = Math.min(0.5, proposed);
-    if (fam === 'LINEAR_POW' && !isOverlay) proposed = Math.min(0.75, proposed);
+    if (isAuxPowOverlay) proposed = Math.min(0.5, proposed);
+    if (isChannelOverlay) {
+      proposed = Math.min(
+        overlayCurve?.carrierConsensusFamily === 'BLOCKDAG_POW' ? 0.7 : 0.5,
+        proposed
+      );
+    }
+    if (isOverlay && overlayCurve) {
+      proposed = Math.min(overlayCurve.invariantCeilings[3], proposed);
+    } else if (fam === 'LINEAR_POW' && !isOverlay) {
+      proposed = Math.min(0.75, proposed);
+    }
     if (fam === 'PHYSICAL_COMMODITY') proposed = Math.max(0.45, Math.min(0.7, proposed));
   } else if (invIdx === 4) {
-    if (isOverlay) proposed = Math.min(0.49, proposed);
-    if (fam === 'LINEAR_POW' && isOverlay) proposed = Math.min(0.45, proposed);
-    if (fam === 'LINEAR_POW' && !isOverlay) proposed = Math.min(0.9, proposed);
+    if (isAuxPowOverlay || isChannelOverlay) proposed = Math.min(0.45, proposed);
+    if (isOverlay && overlayCurve) {
+      proposed = Math.min(overlayCurve.invariantCeilings[4], proposed);
+    } else if (fam === 'LINEAR_POW' && !isOverlay) {
+      proposed = Math.min(0.9, proposed);
+    }
     if (fam === 'PHYSICAL_COMMODITY') proposed = Math.min(0.65, proposed);
   } else if (invIdx === 5) {
-    if (fam === 'BLOCKDAG_POW' && isOverlay) {
-      proposed = Math.max(0.1, Math.min(0.2, proposed));
-    } else if (fam === 'LINEAR_POW' && isOverlay) {
+    if (isAuxPowOverlay) {
       const rawCap = Number(flags.carrierLayerOneVelocityCap);
-      const carrierCap = Number.isFinite(rawCap) && rawCap > 0 ? Math.min(0.45, rawCap) : 0.2;
-      const maxOverlayVel = Math.min(
+      const defaultCap = parentTk === 'LTC' ? 0.35 : 0.2;
+      const carrierCap = Number.isFinite(rawCap) && rawCap > 0 ? Math.min(0.45, rawCap) : defaultCap;
+      const maxAuxVel = Math.min(
         0.18,
         Math.max(0.05, Number((carrierCap - 0.05).toFixed(2)))
       );
-      proposed = Math.max(0.05, Math.min(maxOverlayVel, proposed));
+      proposed = Math.max(0.05, Math.min(maxAuxVel, proposed));
+    } else if (isChannelOverlay && overlayCurve) {
+      const rawCap = Number(flags.carrierLayerOneVelocityCap);
+      const carrierVel =
+        Number.isFinite(rawCap) && rawCap > 0 ? rawCap : overlayCurve.carrierScores[5];
+      const maxChanVel = Math.min(
+        overlayCurve.invariantCeilings[5],
+        overlayCurve.carrierConsensusFamily === 'BLOCKDAG_POW' ? 0.25 : 0.18,
+        Math.max(0.05, Number((carrierVel - 0.05).toFixed(2)))
+      );
+      proposed = Math.max(0.05, Math.min(maxChanVel, proposed));
+    } else if (isOverlay && overlayCurve) {
+      let maxVel = overlayCurve.invariantCeilings[5];
+      if (isPureInscription) {
+        maxVel = Math.min(
+          maxVel,
+          overlayCurve.carrierConsensusFamily === 'BLOCKDAG_POW' ? 0.3 : 0.18
+        );
+      }
+      const rawCap = Number(flags.carrierLayerOneVelocityCap);
+      if (Number.isFinite(rawCap) && rawCap > 0 && rawCap < overlayCurve.carrierScores[5]) {
+        maxVel = Math.min(maxVel, Math.max(0.05, Number((rawCap - 0.02).toFixed(2))));
+      }
+      proposed = Math.max(0.05, Math.min(maxVel, proposed));
     } else if (fam === 'LINEAR_POW' && !isOverlay) {
       proposed = Math.max(0.15, Math.min(0.45, proposed));
     } else if (fam === 'PHYSICAL_COMMODITY') {
@@ -2105,13 +2681,640 @@ export function isPhysicalMetalAuditPayload(
   return false;
 }
 
+export const PRIMARY_POW_CARRIER_TICKER_SET = new Set<string>([
+  'KAS',
+  'BTC',
+  'LTC',
+  'XMR',
+  'BCH',
+  'ZEC',
+  'ETC',
+  'ERG',
+  'RVN',
+  'DGB',
+  'DASH',
+  'BSV',
+  'XEC',
+  'ALPH',
+  'CKB',
+  'KDA',
+  'DNX',
+  'RXD',
+  'NEXA',
+  'ZANO',
+  'GRIN',
+  'BEAM',
+  'ZEN',
+  'FLUX',
+  'CFX',
+  'QUAI',
+  'AR'
+]);
+
+export const KNOWN_AUXPOW_AUXILIARY_TICKERS = new Set<string>([
+  'DOGE',
+  'NMC',
+  'ELA',
+  'RSK',
+  'RBTC',
+  'SYS',
+  'FB',
+  'BEL',
+  'BELLS',
+  'PEP',
+  'PEPECOIN',
+  'LKY',
+  'JKC',
+  'VCASH',
+  'UNO',
+  'VIA',
+  'TRC'
+]);
+
+const AUXPOW_AUXILIARY_PHRASE_REGEX =
+  /\b(AUXPOW|AUX-POW|AUXILIARY PROOF-OF-WORK|AUXILIARY POW|CAUXPOW|BLOCK_VERSION_AUXPOW|MERGE-MINED WITH|MERGED-MINED WITH|MERGED MINING WITH|MERGE MINED WITH|MERGE-MINED ON|MERGED-MINED ON|MERGE-MINED ATOP|SCRYPT AUXPOW|SHA-?256D?\s+AUXPOW)\b/;
+
+const AUXPOW_PARENT_HOST_PHRASE_REGEX =
+  /\b(HOSTING AUXPOW|ANCHORING AUXPOW|PARENT CHAIN FOR|PARENT CARRIER FOR|COUPLED TO DOGECOIN AUXPOW)\b/;
+
+export function isAuxPowMergedMinedAsset(
+  name?: string,
+  architecture?: string,
+  ticker?: string,
+  extraText?: string,
+  timelineYear?: string
+): boolean {
+  if (isPhysicalMetalAuditPayload(name, architecture, ticker, undefined, extraText)) {
+    return false;
+  }
+  if (isFiatCurrencyAuditPayload(name, architecture, ticker, extraText)) {
+    return false;
+  }
+
+  const rawTk = String(ticker || '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '');
+  const canonicalTk = rawTk ? resolveCanonicalAssetTicker(rawTk) : '';
+  const effectiveTk = canonicalTk || rawTk;
+
+  if (PRIMARY_POW_CARRIER_TICKER_SET.has(effectiveTk) || PRIMARY_POW_CARRIER_TICKER_SET.has(rawTk)) {
+    return false;
+  }
+
+  const numericYear =
+    timelineYear && /^\d{4}$/.test(String(timelineYear).trim())
+      ? Number(String(timelineYear).trim())
+      : undefined;
+
+  // Dogecoin launched Dec 6, 2013 as standalone Scrypt PoW and activated AuxPoW at Block 371,337 (Sep 2014).
+  if (effectiveTk === 'DOGE' && numericYear !== undefined && numericYear <= 2013) {
+    return false;
+  }
+
+  if (
+    KNOWN_AUXPOW_AUXILIARY_TICKERS.has(effectiveTk) ||
+    KNOWN_AUXPOW_AUXILIARY_TICKERS.has(rawTk)
+  ) {
+    return true;
+  }
+
+  const combined = `${name || ''} ${architecture || ''} ${extraText || ''}`.toUpperCase().trim();
+  if (!combined) return false;
+  if (AUXPOW_PARENT_HOST_PHRASE_REGEX.test(combined)) return false;
+  return AUXPOW_AUXILIARY_PHRASE_REGEX.test(combined);
+}
+
+export function hasUncappedPerpetualDilution(
+  nameOrAudit?:
+    | string
+    | Pick<AuditData, 'ticker' | 'name' | 'architecture'>
+    | null,
+  architecture?: string,
+  ticker?: string,
+  extraText?: string
+): boolean {
+  const isObj = nameOrAudit !== null && typeof nameOrAudit === 'object';
+  const name = isObj ? nameOrAudit.name : nameOrAudit;
+  const arch = isObj ? nameOrAudit.architecture : architecture;
+  const tkInput = isObj ? nameOrAudit.ticker : ticker;
+  const rawTk = String(tkInput || '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '');
+  const canonicalTk = rawTk ? resolveCanonicalAssetTicker(rawTk) : '';
+  if (canonicalTk === 'DOGE' || canonicalTk === 'PEP' || canonicalTk === 'BEL') {
+    return true;
+  }
+  const combined = `${name || ''} ${arch || ''} ${extraText || ''}`.toUpperCase();
+  return /\b(UNCAPPED|NO SUPPLY CAP|NO HARD CAP|INFINITE SUPPLY|PERPETUAL INFLATION|PERPETUAL LINEAR|10,?000 DOGE|14\.4M DOGE|5\.?2\d*B\/YR|5B\/YR|NO HALVING|ZERO HALVING)\b/.test(
+    combined
+  );
+}
+
+export const ZERO_JOULE_CARRIER_TICKER_SET = new Set<string>([
+  'ETH',
+  'SOL',
+  'ADA',
+  'AVAX',
+  'SUI',
+  'TON',
+  'NEAR',
+  'TRX',
+  'BNB',
+  'DOT',
+  'ATOM',
+  'TIA',
+  'APT',
+  'SEI',
+  'ALGO',
+  'XLM',
+  'XRP',
+  'HBAR',
+  'FTM',
+  'ICP',
+  'INJ',
+  'XTZ',
+  'EOS'
+]);
+
+const KNOWN_ETH_ECOSYSTEM_OVERLAY_TICKERS = new Set<string>([
+  'ARB',
+  'OP',
+  'BASE',
+  'POL',
+  'MATIC',
+  'STRK',
+  'ZK',
+  'MNT',
+  'IMX',
+  'SCR',
+  'LINEA',
+  'BLAST',
+  'METIS',
+  'MANTA',
+  'TAIKO',
+  'MODE',
+  'BOBA',
+  'LRC',
+  'STETH',
+  'WETH',
+  'CBETH',
+  'RETH',
+  'WEETH',
+  'UNI',
+  'AAVE',
+  'MKR',
+  'SKY',
+  'CRV',
+  'COMP',
+  'SNX',
+  'LDO',
+  'RPL',
+  'EIGEN',
+  'ETHFI',
+  'ENA',
+  'SHIB',
+  'PEPE',
+  'ENS',
+  'LINK',
+  'ONDO',
+  'PENDLE',
+  'MORPHO'
+]);
+
+const KNOWN_SOL_ECOSYSTEM_OVERLAY_TICKERS = new Set<string>([
+  'JUP',
+  'RAY',
+  'ORCA',
+  'JTO',
+  'PYTH',
+  'BONK',
+  'WIF',
+  'PENGU',
+  'TRUMP',
+  'RNDR',
+  'RENDER'
+]);
+
+const KASPA_CARRIER_SIGNAL_REGEX =
+  /\b(KASPA|KAS|KRC-20|KCC-20|GHOSTDAG|DAGKNIGHT|KASPAD|RUSTY-KASPA|VIADUCT|SILVERSCRIPT|TOCCATA|VPROGS?|CRESCENDO|KHV|KHEAVYHASH)\b/;
+
+export function resolveParentCarrierTicker(
+  audit: Pick<AuditData, 'ticker' | 'name' | 'architecture'> | null | undefined,
+  extraText?: string
+): string | null {
+  if (!audit) return null;
+  const rawTk = String(audit.ticker || '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '');
+  const tk = rawTk ? resolveCanonicalAssetTicker(rawTk) : '';
+  if (['DOGE', 'BEL', 'BELLS', 'PEP', 'PEPECOIN', 'LKY', 'JKC', 'VIA'].includes(tk)) {
+    return 'LTC';
+  }
+  if (
+    [
+      'NMC',
+      'ELA',
+      'RSK',
+      'RBTC',
+      'SYS',
+      'FB',
+      'UNO',
+      'TRC',
+      'VCASH',
+      'LN',
+      'STX',
+      'ORDI',
+      'SATS',
+      'WBTC',
+      'CBBTC',
+      'TBTC',
+      'MERL',
+      'BOB'
+    ].includes(tk)
+  ) {
+    return 'BTC';
+  }
+  if (['GEEK', 'IGRA', 'ZKAS', 'NACHO', 'KASPY', 'KANGO', 'ZEAL'].includes(tk)) {
+    return 'KAS';
+  }
+  if (KNOWN_ETH_ECOSYSTEM_OVERLAY_TICKERS.has(tk)) {
+    return 'ETH';
+  }
+  if (KNOWN_SOL_ECOSYSTEM_OVERLAY_TICKERS.has(tk)) {
+    return 'SOL';
+  }
+
+  const arch = `${audit.name || ''} ${audit.architecture || ''} ${extraText || ''}`.toUpperCase();
+  if (KASPA_CARRIER_SIGNAL_REGEX.test(arch)) return 'KAS';
+  if (/\b(LITECOIN|SCRYPT)\b/.test(arch)) return 'LTC';
+  if (/\b(BITCOIN\s+CASH|BCHN|CASHTOKENS|\bBCH\b)\b/.test(arch)) return 'BCH';
+  if (/\b(MONERO|RANDOMX|\bXMR\b)\b/.test(arch)) return 'XMR';
+  if (/\b(ZCASH|EQUIHASH|\bZEC\b)\b/.test(arch)) return 'ZEC';
+  if (/\b(ETHEREUM\s+CLASSIC|ETCHASH|\bETC\b)\b/.test(arch)) return 'ETC';
+  if (/\b(ERGO|AUTOLYKOS|\bERG\b)\b/.test(arch)) return 'ERG';
+  if (/\b(ALEPHIUM|\bALPH\b)\b/.test(arch)) return 'ALPH';
+  if (/\b(NERVOS|\bCKB\b)\b/.test(arch)) return 'CKB';
+  if (/\b(KADENA|\bKDA\b)\b/.test(arch)) return 'KDA';
+  if (/\b(RAVENCOIN|KAWPOW|\bRVN\b)\b/.test(arch)) return 'RVN';
+  if (/\b(BITCOIN|SHA-?256D?|BRC-20|SRC-20|ARC-20|RUNES|TAPROOT\s+ASSET|BOLT-?11|\bBTC\b)\b/.test(arch)) {
+    return 'BTC';
+  }
+  if (/\b(SOLANA|SPL\s+TOKEN|SPL-20|SVM\s+ROLLUP)\b/.test(arch)) return 'SOL';
+  if (
+    /\b(ETHEREUM(?!\s+CLASSIC)|ERC-?20|ERC20|EIP-4844|BEACON\s+CHAIN|ARBITRUM|OPTIMISM|OP\s+STACK|STARKNET|ZKSYNC|POLYGON)\b/.test(
+      arch
+    )
+  ) {
+    return 'ETH';
+  }
+  if (/\b(BNB\s+CHAIN|BEP-20|BINANCE\s+SMART\s+CHAIN)\b/.test(arch)) return 'BNB';
+  if (/\b(TRON|TRC-20)\b/.test(arch)) return 'TRX';
+  if (/\b(CARDANO|PLUTUS)\b/.test(arch)) return 'ADA';
+  if (/\b(AVALANCHE\s+SUBNET|AVAX)\b/.test(arch)) return 'AVAX';
+  if (/\b(POLKADOT|PARACHAIN)\b/.test(arch)) return 'DOT';
+  if (/\b(COSMOS\s+SDK|IBC\s+APPCHAIN)\b/.test(arch)) return 'ATOM';
+  if (/\b(CELESTIA|BLOBSTREAM)\b/.test(arch)) return 'TIA';
+  return null;
+}
+
+export interface CarrierReferenceProfile {
+  ticker: string;
+  grade: string;
+  totalScore: number;
+  consensusFamily: ConsensusFamily;
+  scores: [number, number, number, number, number, number];
+}
+
+export interface CarrierSubordinationCurveResult {
+  carrierTicker: string;
+  carrierGrade: string;
+  carrierTotalScore: number;
+  carrierConsensusFamily: ConsensusFamily;
+  carrierNormalizedQuality: number;
+  retentionFactor: number;
+  carrierScores: [number, number, number, number, number, number];
+  invariantCeilings: [number, number, number, number, number, number];
+  maxTotalScore: number;
+  maxGrade: string;
+}
+
+const CANONICAL_CARRIER_REFERENCE_PROFILES: Record<string, CarrierReferenceProfile> = {
+  KAS: {
+    ticker: 'KAS',
+    grade: 'A+',
+    totalScore: 6.0,
+    consensusFamily: 'BLOCKDAG_POW',
+    scores: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+  },
+  BTC: {
+    ticker: 'BTC',
+    grade: 'B+',
+    totalScore: 4.4,
+    consensusFamily: 'LINEAR_POW',
+    scores: [0.95, 1.0, 1.0, 0.65, 0.6, 0.2]
+  },
+  LTC: {
+    ticker: 'LTC',
+    grade: 'B',
+    totalScore: 4.17,
+    consensusFamily: 'LINEAR_POW',
+    scores: [0.9, 0.9, 0.8, 0.6, 0.62, 0.35]
+  },
+  BCH: {
+    ticker: 'BCH',
+    grade: 'C+',
+    totalScore: 3.63,
+    consensusFamily: 'LINEAR_POW',
+    scores: [0.85, 0.65, 0.55, 0.4, 0.8, 0.38]
+  },
+  XMR: {
+    ticker: 'XMR',
+    grade: 'C+',
+    totalScore: 3.5,
+    consensusFamily: 'LINEAR_POW',
+    scores: [0.9, 0.8, 0.6, 0.45, 0.5, 0.25]
+  },
+  ZEC: {
+    ticker: 'ZEC',
+    grade: 'D-',
+    totalScore: 1.4,
+    consensusFamily: 'ENERGY_ARBITRAGED_POW',
+    scores: [0.0, 0.35, 0.25, 0.35, 0.25, 0.2]
+  }
+};
+
+export function resolveParentCarrierProfile(
+  carrierInput?:
+    | Pick<AuditData, 'ticker' | 'grade' | 'totalScore' | 'consensusFamily' | 'invariants'>
+    | CarrierReferenceProfile
+    | string
+    | null,
+  options: {
+    timelineYear?: string;
+    carrierLayerOneVelocityCap?: number;
+    fallbackConsensusFamily?: ConsensusFamily;
+  } = {}
+): CarrierReferenceProfile {
+  const numericYear =
+    options.timelineYear && /^\d{4}$/.test(String(options.timelineYear).trim())
+      ? Number(String(options.timelineYear).trim())
+      : undefined;
+
+  if (carrierInput && typeof carrierInput === 'object') {
+    if ('scores' in carrierInput && Array.isArray(carrierInput.scores) && carrierInput.scores.length === 6) {
+      return carrierInput;
+    }
+    if ('invariants' in carrierInput && Array.isArray(carrierInput.invariants) && carrierInput.invariants.length >= 6) {
+      const s = [0, 1, 2, 3, 4, 5].map((i) =>
+        Math.max(0, Math.min(1, Number(carrierInput.invariants[i]?.score) || 0))
+      ) as [number, number, number, number, number, number];
+      const tot = Number(s.reduce((a, b) => a + b, 0).toFixed(2));
+      return {
+        ticker: String(carrierInput.ticker || 'CARRIER').toUpperCase(),
+        grade: deriveGradeFromTotal(tot, s[1], s[0]),
+        totalScore: tot,
+        consensusFamily: carrierInput.consensusFamily || 'LINEAR_POW',
+        scores: s
+      };
+    }
+  }
+
+  const tk =
+    typeof carrierInput === 'string' && carrierInput.trim()
+      ? resolveCanonicalAssetTicker(carrierInput)
+      : '';
+
+  if (tk === 'KAS') {
+    if (numericYear !== undefined && numericYear <= 2024 && numericYear >= 2022) {
+      const scores2024: [number, number, number, number, number, number] = [
+        1.0, 1.0, 1.0, 1.0, 0.9, 0.85
+      ];
+      return {
+        ticker: 'KAS',
+        grade: 'A+',
+        totalScore: 5.75,
+        consensusFamily: 'BLOCKDAG_POW',
+        scores: scores2024
+      };
+    }
+    if (numericYear !== undefined && numericYear <= 2021) {
+      const scores2021: [number, number, number, number, number, number] = [
+        1.0, 0.95, 0.95, 0.95, 0.75, 0.65
+      ];
+      return {
+        ticker: 'KAS',
+        grade: 'A-',
+        totalScore: 5.25,
+        consensusFamily: 'BLOCKDAG_POW',
+        scores: scores2021
+      };
+    }
+    return CANONICAL_CARRIER_REFERENCE_PROFILES.KAS;
+  }
+
+  if (tk && CANONICAL_CARRIER_REFERENCE_PROFILES[tk]) {
+    return CANONICAL_CARRIER_REFERENCE_PROFILES[tk];
+  }
+
+  if (tk && ZERO_JOULE_CARRIER_TICKER_SET.has(tk)) {
+    return {
+      ticker: tk,
+      grade: 'F',
+      totalScore: 0,
+      consensusFamily: 'ZERO_JOULE_BFT',
+      scores: [0, 0, 0, 0, 0, 0]
+    };
+  }
+
+  if (tk && PRIMARY_POW_CARRIER_TICKER_SET.has(tk)) {
+    const vel =
+      Number.isFinite(Number(options.carrierLayerOneVelocityCap)) &&
+      Number(options.carrierLayerOneVelocityCap) > 0
+        ? Math.min(0.85, Number(options.carrierLayerOneVelocityCap))
+        : 0.35;
+    const s: [number, number, number, number, number, number] = [0.85, 0.75, 0.75, 0.6, 0.7, vel];
+    const tot = Number(s.reduce((a, b) => a + b, 0).toFixed(2));
+    return {
+      ticker: tk,
+      grade: deriveGradeFromTotal(tot, s[1], s[0]),
+      totalScore: tot,
+      consensusFamily: vel >= 0.5 ? 'BLOCKDAG_POW' : 'LINEAR_POW',
+      scores: s
+    };
+  }
+
+  const rawVelCap = Number(options.carrierLayerOneVelocityCap);
+  if (options.fallbackConsensusFamily === 'ZERO_JOULE_BFT' || rawVelCap === 0) {
+    return {
+      ticker: tk || 'ZERO_L1',
+      grade: 'F',
+      totalScore: 0,
+      consensusFamily: 'ZERO_JOULE_BFT',
+      scores: [0, 0, 0, 0, 0, 0]
+    };
+  }
+
+  if (
+    options.fallbackConsensusFamily === 'BLOCKDAG_POW' ||
+    (Number.isFinite(rawVelCap) && rawVelCap >= 0.85)
+  ) {
+    return CANONICAL_CARRIER_REFERENCE_PROFILES.KAS;
+  }
+
+  if (Number.isFinite(rawVelCap) && rawVelCap >= 0.5) {
+    const s: [number, number, number, number, number, number] = [
+      0.95,
+      0.95,
+      0.95,
+      0.95,
+      0.85,
+      Number(rawVelCap.toFixed(2))
+    ];
+    const tot = Number(s.reduce((a, b) => a + b, 0).toFixed(2));
+    return {
+      ticker: tk || 'BLOCKDAG_L1',
+      grade: deriveGradeFromTotal(tot, s[1], s[0]),
+      totalScore: tot,
+      consensusFamily: 'BLOCKDAG_POW',
+      scores: s
+    };
+  }
+
+  return CANONICAL_CARRIER_REFERENCE_PROFILES.BTC;
+}
+
+/**
+ * Curve-Based Carrier Subordination Law:
+ * Rather than punishing sovereign L2s with a flat, carrier-blind score ceiling, an overlay's
+ * maximum attainable per-invariant score scales monotonically with the thermodynamic grade
+ * of its underlying Layer-1 Proof-of-Work carrier:
+ *   q = S_carrier / 6.00
+ *   η(q) = 0 (when E_carrier = 0 or S_carrier <= 1.00), else min(0.98, 0.52 + 0.46 * q^1.6)
+ *   ceiling_k = min(I_carrier[k] - 0.02, I_carrier[k] * η(q))
+ * On A+ Kaspa (6.00), η = 0.98 -> ceilings = [0.98, 0.98, 0.98, 0.98, 0.98, 0.98] (5.88 A+).
+ * On B+ Bitcoin (4.40), η = 0.80 -> ceilings = [0.76, 0.80, 0.80, 0.52, 0.48, 0.16] (3.52 C+).
+ * On F Ethereum/Solana (0.00), η = 0.00 -> ceilings = [0, 0, 0, 0, 0, 0] (0.00 F).
+ */
+export function computeCarrierSubordinationCurve(
+  carrierInput?:
+    | Pick<AuditData, 'ticker' | 'grade' | 'totalScore' | 'consensusFamily' | 'invariants'>
+    | CarrierReferenceProfile
+    | string
+    | null,
+  options: {
+    timelineYear?: string;
+    carrierLayerOneVelocityCap?: number;
+    fallbackConsensusFamily?: ConsensusFamily;
+  } = {}
+): CarrierSubordinationCurveResult {
+  const profile = resolveParentCarrierProfile(carrierInput, options);
+  const q = Math.max(0, Math.min(1, profile.totalScore / 6.0));
+
+  if (profile.scores[1] <= 0 || profile.totalScore <= 1.0) {
+    return {
+      carrierTicker: profile.ticker,
+      carrierGrade: 'F',
+      carrierTotalScore: 0,
+      carrierConsensusFamily: 'ZERO_JOULE_BFT',
+      carrierNormalizedQuality: 0,
+      retentionFactor: 0,
+      carrierScores: [0, 0, 0, 0, 0, 0],
+      invariantCeilings: [0, 0, 0, 0, 0, 0],
+      maxTotalScore: 0,
+      maxGrade: 'F'
+    };
+  }
+
+  const rawEta = Math.min(0.98, 0.52 + 0.46 * Math.pow(q, 1.6));
+  const retentionFactor = Number(rawEta.toFixed(4));
+  const ceilings = profile.scores.map((ckRaw) => {
+    const ck = Math.max(0, Math.min(1, Number(ckRaw) || 0));
+    if (ck <= 0) return 0;
+    if (ck <= 0.06) {
+      return Number(Math.max(0.01, ck - 0.01).toFixed(2));
+    }
+    const strictBelowCarrier = Number((ck - 0.02).toFixed(2));
+    return Number(Math.max(0.05, Math.min(strictBelowCarrier, ck * rawEta)).toFixed(2));
+  }) as [number, number, number, number, number, number];
+
+  const maxTotalScore = Number(ceilings.reduce((a, b) => a + b, 0).toFixed(2));
+  const maxGrade = deriveGradeFromTotal(maxTotalScore, ceilings[1], ceilings[0]);
+
+  return {
+    carrierTicker: profile.ticker,
+    carrierGrade: profile.grade,
+    carrierTotalScore: profile.totalScore,
+    carrierConsensusFamily: profile.consensusFamily,
+    carrierNormalizedQuality: Number(q.toFixed(4)),
+    retentionFactor,
+    carrierScores: [...profile.scores] as [number, number, number, number, number, number],
+    invariantCeilings: ceilings,
+    maxTotalScore,
+    maxGrade
+  };
+}
+
+export function isOffChainChannelOverlayAsset(
+  name?: string,
+  architecture?: string,
+  ticker?: string,
+  extraText?: string
+): boolean {
+  const rawTk = String(ticker || '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '');
+  const tk = rawTk ? resolveCanonicalAssetTicker(rawTk) : '';
+  if (tk === 'LN') return true;
+  if (PRIMARY_POW_CARRIER_TICKER_SET.has(tk)) return false;
+  const text = `${name || ''} ${architecture || ''} ${extraText || ''}`.toUpperCase();
+  if (L1_HOST_MENTIONING_L2_REGEX.test(text) && !EXPLICIT_OVERLAY_IDENTITY_REGEX.test(text)) {
+    return false;
+  }
+  return /\b(LIGHTNING\s+NETWORK|PAYMENT\s+CHANNEL|PAYMENT-CHANNEL|STATE\s+CHANNEL|STATE-CHANNEL|HTLC|PTLC|BOLT-?11|BOLT-?12|BILATERAL\s+CHANNEL)\b/.test(
+    text
+  );
+}
+
+export function isPureInscriptionTokenOverlay(
+  name?: string,
+  architecture?: string,
+  ticker?: string,
+  extraText?: string
+): boolean {
+  const rawTk = String(ticker || '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '');
+  const tk = rawTk ? resolveCanonicalAssetTicker(rawTk) : '';
+  if (tk === 'GEEK' || tk === 'ORDI' || tk === 'SATS' || tk === 'NACHO' || tk === 'KASPY' || tk === 'KANGO' || tk === 'ZEAL') {
+    return true;
+  }
+  if (PRIMARY_POW_CARRIER_TICKER_SET.has(tk)) return false;
+  const headText = `${name || ''} ${architecture || ''}`.toUpperCase();
+  if (
+    /\b(ZK-?ROLLUP|ZK\s+ROLLUP|ZKEVM|ZK-EVM|BASED\s+ROLLUP|OPTIMISTIC\s+ROLLUP|VALIDIUM|VPROGS?|EXECUTION\s+LAYER|STATE\s+ROLLUP|COVENANT\s+ROLLUP)\b/.test(
+      headText
+    )
+  ) {
+    return false;
+  }
+  const fullText = `${headText} ${extraText || ''}`.toUpperCase();
+  return /\b(KRC-20|BRC-20|SRC-20|ARC-20|DRC-20|ORDINALS\s+INSCRIPTION|RUNES\s+TOKEN|FAIR-MINT\s+ASSET|INSCRIPTION\s+TOKEN|INSCRIPTION\s+OVERLAY)\b/.test(
+    fullText
+  );
+}
+
 export function isOverlayArchitectureText(
   name?: string,
   architecture?: string,
-  extraQuery?: string
+  extraQuery?: string,
+  ticker?: string,
+  timelineYear?: string
 ): boolean {
-  if (isPhysicalMetalAuditPayload(name, architecture, undefined, undefined, extraQuery)) {
+  if (isPhysicalMetalAuditPayload(name, architecture, ticker, undefined, extraQuery)) {
     return false;
+  }
+  if (isAuxPowMergedMinedAsset(name, architecture, ticker, extraQuery, timelineYear)) {
+    return true;
   }
   const text = `${name || ''} ${architecture || ''} ${extraQuery || ''}`.toUpperCase().trim();
   if (!text) return false;
@@ -2134,6 +3337,7 @@ export function normalizeAuditPayload(
     preserveSecretGeniusProse?: boolean;
     timelineYear?: string;
     contemporaryVelocityContrast?: string;
+    whitepaperSource?: WhitepaperSourceMeta;
   } = {}
 ): AuditData {
   const isHistoricalAudit = Boolean(options.timelineYear && options.timelineYear !== 'PRESENT');
@@ -2216,23 +3420,87 @@ export function normalizeAuditPayload(
     rawCostFloor > 0 &&
     (options.timelineYear === '1913' || options.timelineYear === '1971');
   const effectiveForceZeroJoule = forceZeroJoule || (isFiatCurrency && !allowHistoricalSpecieBacking);
-  const archAndNameText = `${parsed.name || ''} ${parsed.architecture || ''} ${rawQuery}`.toUpperCase();
+  const extraParsedTelemetry = cleanInvariants
+    .map((inv) => `${inv.telemetry} ${inv.quickSummary}`)
+    .join(' ');
+  const isAuxPowOverlay =
+    !isPhysicalMetal &&
+    !isFiatCurrency &&
+    isAuxPowMergedMinedAsset(
+      parsed.name || existingBaseline?.name,
+      parsed.architecture || (!isHistoricalAudit ? existingBaseline?.architecture : undefined),
+      candidateTicker,
+      `${rawQuery} ${extraParsedTelemetry}`,
+      options.timelineYear
+    );
+  const archAndNameText = `${parsed.name || ''} ${parsed.architecture || ''} ${rawQuery} ${extraParsedTelemetry}`.toUpperCase();
+  const isPrimaryCarrier = PRIMARY_POW_CARRIER_TICKER_SET.has(
+    resolveCanonicalAssetTicker(String(candidateTicker || '').toUpperCase().replace(/[^A-Z0-9]/g, ''))
+  );
   const isOverlay =
     !isPhysicalMetal &&
+    !isPrimaryCarrier &&
     (isFiatCurrency ||
+      isAuxPowOverlay ||
       parsed.isUpperLayerOverlayOrChannel === true ||
-      isOverlayArchitectureText(parsed.name, parsed.architecture, rawQuery));
+      isOverlayArchitectureText(
+        parsed.name,
+        parsed.architecture,
+        rawQuery,
+        candidateTicker,
+        options.timelineYear
+      ));
+
+  const resolvedParentTk = isOverlay
+    ? resolveParentCarrierTicker(
+        {
+          ticker: String(candidateTicker || ''),
+          name: String(parsed.name || existingBaseline?.name || ''),
+          architecture: String(parsed.architecture || '')
+        },
+        `${rawQuery} ${extraParsedTelemetry} ${parsed.conclusion || ''}`
+      )
+    : null;
+
+  const isBlockDagCarrierOverlay =
+    isOverlay &&
+    !isAuxPowOverlay &&
+    !allowHistoricalSpecieBacking &&
+    (resolvedParentTk === 'KAS' ||
+      KASPA_CARRIER_SIGNAL_REGEX.test(archAndNameText) ||
+      (parsed.consensusFamily === 'BLOCKDAG_POW' &&
+        (!resolvedParentTk || !ZERO_JOULE_CARRIER_TICKER_SET.has(resolvedParentTk))) ||
+      (Number.isFinite(Number(parsed.carrierLayerOneVelocityCap)) &&
+        Number(parsed.carrierLayerOneVelocityCap) >= 0.5));
+
+  const overlayCurve =
+    isOverlay && !allowHistoricalSpecieBacking && !isFiatCurrency
+      ? computeCarrierSubordinationCurve(resolvedParentTk, {
+          timelineYear: options.timelineYear,
+          carrierLayerOneVelocityCap: parsed.carrierLayerOneVelocityCap,
+          fallbackConsensusFamily: isBlockDagCarrierOverlay
+            ? 'BLOCKDAG_POW'
+            : (parsed.consensusFamily as ConsensusFamily | undefined)
+        })
+      : null;
+
+  const isZeroJouleCarrierOverlay = Boolean(overlayCurve && overlayCurve.retentionFactor <= 0);
+  const finalForceZeroJoule = effectiveForceZeroJoule || isZeroJouleCarrierOverlay;
+
   const isSequentialCarrierOverlay =
     isOverlay &&
     !allowHistoricalSpecieBacking &&
-    !/\b(KASPA|KRC-20|KCC-20|GHOSTDAG|BLOCKDAG|IGRA|VIADUCT)\b/.test(archAndNameText);
+    !isBlockDagCarrierOverlay &&
+    (isAuxPowOverlay || overlayCurve?.carrierConsensusFamily !== 'BLOCKDAG_POW');
 
-  const detectedFamily: ConsensusFamily = effectiveForceZeroJoule
+  const detectedFamily: ConsensusFamily = finalForceZeroJoule
     ? 'ZERO_JOULE_BFT'
     : allowHistoricalSpecieBacking
     ? 'ENERGY_ARBITRAGED_POW'
     : isPhysicalMetal
     ? 'PHYSICAL_COMMODITY'
+    : isBlockDagCarrierOverlay
+    ? 'BLOCKDAG_POW'
     : isSequentialCarrierOverlay
     ? 'LINEAR_POW'
     : parsed.consensusFamily &&
@@ -2247,7 +3515,7 @@ export function normalizeAuditPayload(
     ? 'BLOCKDAG_POW'
     : 'LINEAR_POW';
 
-  if (detectedFamily === 'ZERO_JOULE_BFT' || effectiveForceZeroJoule) {
+  if (detectedFamily === 'ZERO_JOULE_BFT' || finalForceZeroJoule) {
     cleanInvariants.forEach((inv) => {
       inv.score = 0;
     });
@@ -2261,55 +3529,141 @@ export function normalizeAuditPayload(
   } else {
     const hasPremineOrPrealloc = !isPhysicalMetal && parsed.hasGenesisPremineOrVcOrIco === true;
     const hasDevTaxOrKillSwitch = !isPhysicalMetal && parsed.hasProtocolDevTaxOrKillSwitch === true;
+    const isChannelOverlay =
+      isOverlay &&
+      isOffChainChannelOverlayAsset(
+        parsed.name || existingBaseline?.name,
+        parsed.architecture,
+        candidateTicker,
+        `${rawQuery} ${extraParsedTelemetry}`
+      );
+    const isPureInscription =
+      isOverlay &&
+      isPureInscriptionTokenOverlay(
+        parsed.name || existingBaseline?.name,
+        parsed.architecture,
+        candidateTicker,
+        `${rawQuery} ${extraParsedTelemetry}`
+      );
+
     if (hasPremineOrPrealloc || hasDevTaxOrKillSwitch) {
       cleanInvariants[0].score = 0;
-    } else if (isOverlay) {
+    } else if (isAuxPowOverlay || isChannelOverlay) {
       cleanInvariants[0].score = Number(Math.min(0.75, cleanInvariants[0].score).toFixed(2));
     }
 
     if (cleanInvariants[0].score <= 0) {
-      const arbitrageCap = hasPremineOrPrealloc ? (isOverlay ? 0.15 : 0.3) : 0.35;
+      const arbitrageCap = hasPremineOrPrealloc ? (isOverlay ? 0.15 : 0.3) : isOverlay ? 0.2 : 0.35;
       cleanInvariants[1].score = Number(
         Math.min(arbitrageCap, cleanInvariants[1].score).toFixed(2)
       );
-    } else if (isOverlay) {
-      cleanInvariants[1].score = Number(Math.min(0.35, cleanInvariants[1].score).toFixed(2));
-    }
-
-    if (isOverlay) {
-      cleanInvariants[4].score = Number(Math.min(0.49, cleanInvariants[4].score).toFixed(2));
-    }
-
-    if (detectedFamily === 'BLOCKDAG_POW' && isOverlay) {
-      cleanInvariants[2].score = Number(Math.min(0.85, cleanInvariants[2].score).toFixed(2));
-      cleanInvariants[3].score = Number(Math.min(0.9, cleanInvariants[3].score).toFixed(2));
-      cleanInvariants[5].score = Number(
-        Math.max(0.1, Math.min(0.2, cleanInvariants[5].score)).toFixed(2)
+    } else if (isAuxPowOverlay) {
+      const uncapped = hasUncappedPerpetualDilution(
+        parsed.name || existingBaseline?.name,
+        parsed.architecture,
+        candidateTicker,
+        `${rawQuery} ${extraParsedTelemetry}`
       );
-    } else if (detectedFamily === 'LINEAR_POW') {
-      if (isOverlay) {
-        const rawCarrierCap = Number(parsed.carrierLayerOneVelocityCap);
-        const effectiveCarrierCap =
-          Number.isFinite(rawCarrierCap) && rawCarrierCap > 0
-            ? Math.min(0.45, rawCarrierCap)
-            : 0.2;
-        const maxOverlayVel = Math.min(
-          0.18,
-          Math.max(0.05, Number((effectiveCarrierCap - 0.05).toFixed(2)))
+      cleanInvariants[1].score = Number(
+        Math.min(uncapped ? 0.25 : 0.35, cleanInvariants[1].score).toFixed(2)
+      );
+    } else if (isChannelOverlay) {
+      cleanInvariants[1].score = Number(Math.min(0.35, cleanInvariants[1].score).toFixed(2));
+    } else if (isPureInscription) {
+      cleanInvariants[1].score = Number(Math.min(0.45, cleanInvariants[1].score).toFixed(2));
+    }
+
+    if (isAuxPowOverlay) {
+      const rawCarrierCap = Number(parsed.carrierLayerOneVelocityCap);
+      const defaultCarrierCap = resolvedParentTk === 'LTC' ? 0.35 : 0.2;
+      const effectiveCarrierCap =
+        Number.isFinite(rawCarrierCap) && rawCarrierCap > 0
+          ? Math.min(0.45, rawCarrierCap)
+          : defaultCarrierCap;
+      const maxAuxVel = Math.min(
+        0.18,
+        Math.max(0.05, Number((effectiveCarrierCap - 0.05).toFixed(2)))
+      );
+      cleanInvariants[2].score = Number(Math.min(0.6, cleanInvariants[2].score).toFixed(2));
+      cleanInvariants[3].score = Number(Math.min(0.5, cleanInvariants[3].score).toFixed(2));
+      cleanInvariants[4].score = Number(Math.min(0.45, cleanInvariants[4].score).toFixed(2));
+      cleanInvariants[5].score = Number(
+        Math.max(0.05, Math.min(maxAuxVel, cleanInvariants[5].score)).toFixed(2)
+      );
+    } else if (isOverlay && overlayCurve) {
+      const ceilings = [...overlayCurve.invariantCeilings] as [
+        number,
+        number,
+        number,
+        number,
+        number,
+        number
+      ];
+      if (isChannelOverlay) {
+        ceilings[2] = Math.min(ceilings[2], 0.65);
+        ceilings[3] = Math.min(
+          ceilings[3],
+          overlayCurve.carrierConsensusFamily === 'BLOCKDAG_POW' ? 0.7 : 0.5
         );
-        cleanInvariants[2].score = Number(Math.min(0.65, cleanInvariants[2].score).toFixed(2));
-        cleanInvariants[3].score = Number(Math.min(0.5, cleanInvariants[3].score).toFixed(2));
-        cleanInvariants[4].score = Number(Math.min(0.45, cleanInvariants[4].score).toFixed(2));
-        cleanInvariants[5].score = Number(
-          Math.max(0.05, Math.min(maxOverlayVel, cleanInvariants[5].score)).toFixed(2)
+        ceilings[4] = Math.min(ceilings[4], 0.45);
+        const rawCarrierCap = Number(parsed.carrierLayerOneVelocityCap);
+        const carrierVel =
+          Number.isFinite(rawCarrierCap) && rawCarrierCap > 0
+            ? rawCarrierCap
+            : overlayCurve.carrierScores[5];
+        ceilings[5] = Math.max(
+          0.05,
+          Math.min(
+            ceilings[5],
+            overlayCurve.carrierConsensusFamily === 'BLOCKDAG_POW' ? 0.25 : 0.18,
+            Number((carrierVel - 0.05).toFixed(2))
+          )
+        );
+      } else if (isPureInscription) {
+        ceilings[5] = Math.min(
+          ceilings[5],
+          overlayCurve.carrierConsensusFamily === 'BLOCKDAG_POW' ? 0.3 : 0.18
         );
       } else {
-        cleanInvariants[3].score = Number(Math.min(0.75, cleanInvariants[3].score).toFixed(2));
-        cleanInvariants[4].score = Number(Math.min(0.9, cleanInvariants[4].score).toFixed(2));
-        cleanInvariants[5].score = Number(
-          Math.max(0.15, Math.min(0.45, cleanInvariants[5].score)).toFixed(2)
+        const rawCarrierCap = Number(parsed.carrierLayerOneVelocityCap);
+        if (
+          Number.isFinite(rawCarrierCap) &&
+          rawCarrierCap > 0 &&
+          rawCarrierCap < overlayCurve.carrierScores[5]
+        ) {
+          ceilings[5] = Math.min(
+            ceilings[5],
+            Math.max(0.05, Number((rawCarrierCap - 0.02).toFixed(2)))
+          );
+        }
+      }
+
+      if (cleanInvariants[0].score > 0) {
+        cleanInvariants[0].score = Number(
+          Math.min(ceilings[0], cleanInvariants[0].score).toFixed(2)
         );
       }
+      cleanInvariants[1].score = Number(
+        Math.min(ceilings[1], cleanInvariants[1].score).toFixed(2)
+      );
+      cleanInvariants[2].score = Number(
+        Math.min(ceilings[2], cleanInvariants[2].score).toFixed(2)
+      );
+      cleanInvariants[3].score = Number(
+        Math.min(ceilings[3], cleanInvariants[3].score).toFixed(2)
+      );
+      cleanInvariants[4].score = Number(
+        Math.min(ceilings[4], cleanInvariants[4].score).toFixed(2)
+      );
+      cleanInvariants[5].score = Number(
+        Math.max(0.05, Math.min(ceilings[5], cleanInvariants[5].score)).toFixed(2)
+      );
+    } else if (detectedFamily === 'LINEAR_POW' && !isOverlay) {
+      cleanInvariants[3].score = Number(Math.min(0.75, cleanInvariants[3].score).toFixed(2));
+      cleanInvariants[4].score = Number(Math.min(0.9, cleanInvariants[4].score).toFixed(2));
+      cleanInvariants[5].score = Number(
+        Math.max(0.15, Math.min(0.45, cleanInvariants[5].score)).toFixed(2)
+      );
     } else if (detectedFamily === 'PHYSICAL_COMMODITY') {
       cleanInvariants[1].score = Number(Math.min(0.95, cleanInvariants[1].score).toFixed(2));
       cleanInvariants[2].score = Number(Math.min(0.92, cleanInvariants[2].score).toFixed(2));
@@ -2414,7 +3768,10 @@ export function normalizeAuditPayload(
     ).filter(Boolean),
     ...(isOverlay ? { isUpperLayerOverlayOrChannel: true } : {}),
     ...(options.preserveSecretGeniusProse ? { usesSecretTemplate: true } : {}),
-    ...(options.timelineYear ? { auditedAtTimelineYear: options.timelineYear } : {})
+    ...(options.timelineYear ? { auditedAtTimelineYear: options.timelineYear } : {}),
+    ...(options.whitepaperSource || existingBaseline?.whitepaperSource
+      ? { whitepaperSource: options.whitepaperSource || existingBaseline?.whitepaperSource }
+      : {})
   };
 }
 

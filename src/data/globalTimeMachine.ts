@@ -520,6 +520,25 @@ const HISTORICAL_ASSET_OVERRIDES: Record<
         '02': 'Equihash GPU PoW diluted by mandatory zero-work insider coinbase extraction (clamped at 0.25).',
         '03': '6-party Sprout trusted-setup toxic-waste ceremony (containing dormant CVE-2019-7167 soundness flaw).'
       }
+    },
+    DOGE: {
+      architecture: 'Carrier-Subordinated Scrypt AuxPoW Over Litecoin • 10k/min Uncapped Tail (2016)',
+      conclusion:
+        'By 2016—following Block 371,337 AuxPoW merged mining with Litecoin (September 2014) and Block 600,000 transition (2015) to uncapped 10,000 DOGE/min perpetual inflation—Dogecoin calibrated at 2.65 / 6.00 (Grade C-) under Carrier Subordination.',
+      scores: [0.75, 0.25, 0.55, 0.45, 0.45, 0.2],
+      telemetry: {
+        '02': '0.00-marginal-Joule CAuxPow piggyback on Litecoin Scrypt templates + 10,000 DOGE/min uncapped tail since Block 600,000.',
+        '05': 'Legacy non-SegWit P2PKH/P2SH UTXO fork of Litecoin (~1 MB 60s blocks) with zero L1 covenants.',
+        '06': 'Carrier-subordinated 60s CAuxPow headers strictly capped below parent Litecoin (M_DOGE < M_LTC < 1.0).'
+      },
+      normieNotes: {
+        '05': 'In 2016, Dogecoin ran a clean, freeze-free UTXO ledger forked from Litecoin, but lacked native smart-contract covenants and retained legacy scriptSig transaction malleability.',
+        '06': 'Although Dogecoin produced 60-second blocks in 2016, Carrier Subordination caps zero-marginal-joule AuxPoW chains strictly below their parent Litecoin Scrypt carrier.'
+      },
+      geniusNotes: {
+        '05': '[2016 Mainnet Pareto-Frontier Calibration — Score 0.45 / 1.00]: Examining Dogecoin’s State Machine Topology in 2016 (`dogecoin/dogecoin` `v1.10.x`) reveals a stateless `P2PKH`/`P2SH` UTXO fork (`MAX_BLOCK_SIZE = 1,000,000` bytes per 60s interval) free of Ethereum’s 2016 DAO shared-account reentrancy locks or protocol freeze keys, yet lagging parent Litecoin upgrade paths with unfixed legacy `scriptSig` transaction malleability and zero native Layer-1 covenant opcodes.',
+        '06': '[2016 Mainnet Pareto-Frontier Calibration — Score 0.20 / 1.00]: On Thermodynamic Velocity (`M_DOGE < M_LTC < 1.0`), Dogecoin’s 60-second `CAuxPow` headers (`nPowTargetSpacing = 60s`) were stamped as zero-marginal-joule byproducts from parent Litecoin Scrypt pool work templates (`ΔE_marginal = 0`) while incurring elevated single-chain stale/orphan rates—subordinating Dogecoin strictly below standalone 150-second Litecoin (`0.75`) and 600-second Bitcoin (`0.65`) on the 2016 sequential Proof-of-Work frontier.'
+      }
     }
   },
   '2020': {
@@ -581,6 +600,20 @@ const HISTORICAL_ASSET_OVERRIDES: Record<
       conclusion:
         'In 2020—following disclosure of the Sprout CVE-2019-7167 counterfeiting flaw and renewal of mandatory 20% coinbase dev-fund taxation via Canopy—Zcash scored 1.45 / 6.00 (Grade D).',
       scores: [0.0, 0.25, 0.3, 0.5, 0.2, 0.2]
+    },
+    DOGE: {
+      architecture: 'Carrier-Subordinated Scrypt AuxPoW Over Litecoin • Pre-DRC-20 Era (2020)',
+      conclusion:
+        'In 2020, stamping zero-marginal-joule CAuxPow headers from parent Litecoin Scrypt pools while issuing 5.256B uncapped DOGE per year without SegWit, Dogecoin scored 2.58 / 6.00 (Grade C-) under Carrier Subordination.',
+      scores: [0.7, 0.25, 0.55, 0.45, 0.45, 0.18],
+      normieNotes: {
+        '05': 'By 2020, while Bitcoin and Litecoin had activated SegWit, Dogecoin remained on a legacy non-SegWit UTXO codebase with unfixed scriptSig malleability and zero L1 covenants.',
+        '06': 'Even at 60-second intervals, Dogecoin’s zero-marginal-joule AuxPoW blocks remained strictly subordinated below parent Litecoin’s standalone Scrypt velocity in 2020.'
+      },
+      geniusNotes: {
+        '05': '[2020 Mainnet Pareto-Frontier Calibration — Score 0.45 / 1.00]: Examining Dogecoin’s State Machine Topology in 2020 (`dogecoin/dogecoin` `v1.14.2`) highlights widening technical stagnation relative to its parent carrier: whereas Bitcoin and Litecoin deployed `SegWit` (`BIP-141`) in 2017 to eliminate third-party `scriptSig` malleability, Dogecoin remained a legacy non-SegWit `P2PKH`/`P2SH` UTXO chain (`1 MB` per 60s) lacking trustless channel anchors or native Layer-1 covenants.',
+        '06': '[2020 Mainnet Pareto-Frontier Calibration — Score 0.18 / 1.00]: Governed by Carrier Subordination (`M_DOGE < M_LTC < 1.0`) on the 2020 pre-BlockDAG frontier, Dogecoin’s 60-second `CAuxPow` blocks burned `0.00` marginal Joules beyond parent Litecoin Scrypt pool templates (`ViaBTC`, `F2Pool`, `Poolin`), suffered sequential single-chain stale collisions, and required 40+ exchange confirmations—scoring `0.18` strictly below parent Litecoin (`0.70`).'
+      }
     }
   },
   '2024': {
@@ -646,6 +679,15 @@ const HISTORICAL_ASSET_OVERRIDES: Record<
       conclusion:
         'By 2024, rising custodial wallet usage and hub-and-spoke channel concentration compressed Lightning Network to 2.45 / 6.00 (Grade C-).',
       scores: [0.55, 0.35, 0.55, 0.4, 0.3, 0.3]
+    },
+    DOGE: {
+      architecture: 'Carrier-Subordinated Scrypt AuxPoW Over Litecoin • Post-DRC-20 Bloat (2024)',
+      conclusion:
+        'In 2024—piggybacking on parent Litecoin Scrypt templates at 0.00 marginal Joules with 10,000 DOGE/min uncapped dilution and heavy May 2023 DRC-20 UTXO dust bloat—Dogecoin scored 2.50 / 6.00 (Grade C-).',
+      scores: [0.7, 0.25, 0.55, 0.45, 0.4, 0.15],
+      geniusNotes: {
+        '06': '[2024 Mainnet Pareto-Frontier Calibration — Score 0.15 / 1.00]: On Thermodynamic Velocity (`M_DOGE < M_LTC < 1.0`), Dogecoin’s 60-second `CAuxPow` blocks remained zero-marginal-joule byproducts stamped from parent Litecoin Scrypt pool templates (`ΔE_marginal = 0`) with sequential orphan waste and 40–60-minute exchange finality lag—subordinated strictly below parent Litecoin (`0.35`) and normalized against live 1-BPS Kaspa GHOSTDAG (`M ≈ 1.0`) in 2024.'
+      }
     }
   }
 };

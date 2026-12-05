@@ -1735,13 +1735,13 @@ export const KNOWN_AUDIT_COHORT_METADATA: Record<string, Partial<CohortAssetEntr
   },
   DOGE: {
     ticker: 'DOGE',
-    name: 'Dogecoin',
-    grade: 'B',
-    auditScore: 4.23,
+    name: 'Dogecoin (AuxPoW Merged-Mined)',
+    grade: 'C-',
+    auditScore: 2.5,
     coinbasePair: 'DOGE-USD',
     geckoId: 'dogecoin',
     yahooSymbol: 'DOGE-USD',
-    note: 'Fair-launch AuxPoW Scrypt merged-mined with Litecoin • 5B/yr fixed tail emission'
+    note: 'Carrier-subordinated Scrypt AuxPoW on Litecoin (0 marginal Joules • 10k DOGE/min uncapped dilution)'
   },
   ETC: {
     ticker: 'ETC',

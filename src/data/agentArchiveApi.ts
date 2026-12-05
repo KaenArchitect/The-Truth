@@ -1180,8 +1180,8 @@ export function buildAgentRubricReference(
       },
       {
         id: 'LAW_CARRIER_SUBORDINATION',
-        name: 'Carrier Subordination Law (M_overlay < M_L1 ≤ 1.0)',
-        rule: 'Upper-layer channels, inscriptions, and rollups inherit the physical ceiling of their underlying Layer-1 settlement carrier and can never outscore their carrier on Velocity [06] or Cost Floor [02].'
+        name: 'Carrier Subordination Law (M_aux / M_overlay < M_L1 ≤ 1.0)',
+        rule: 'Upper-layer channels, inscriptions, rollups, and Auxiliary Proof-of-Work (AuxPoW) merged-mined chains (e.g., DOGE on LTC; NMC, ELA, RSK, SYS, FB on BTC) inherit the physical ceiling of their parent Layer-1 settlement carrier (0.00 marginal Joules beyond parent pool templates) and are strictly subordinated below their parent carrier across Sovereignty [01 ≤ 0.75], Cost Floor [02 ≤ 0.35, or ≤ 0.25 with uncapped dilution], Immutability [03 ≤ 0.60], Availability [04 ≤ 0.50], State Topology [05 ≤ 0.45], and Velocity [06 ≤ 0.18].'
       },
       {
         id: 'LAW_PHYSICAL_METALS_L1',

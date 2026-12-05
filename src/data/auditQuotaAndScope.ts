@@ -2,6 +2,8 @@
 // DAILY FULL-PULL QUOTA (2 ANONYMOUS / 5 SIGNED IN / DAY) & UNRESTRICTED SCOPE
 // ============================================================================
 
+import { validateStrictSearchTickerQuery } from './inputGuardrails.ts';
+
 export const DAILY_NEW_FULL_PULL_LIMIT = 2;
 export const SIGNED_IN_DAILY_NEW_FULL_PULL_LIMIT = 5;
 export const DAILY_CHALLENGE_LIMIT = 7;
@@ -664,7 +666,8 @@ export function evaluateMarketScope(input: {
     };
   }
 
-  if (!norm) {
+  const searchCheck = validateStrictSearchTickerQuery(input.query);
+  if (!norm || !searchCheck.ok) {
     return {
       allowed: false,
       reason: 'EMPTY_OR_INVALID',
@@ -674,7 +677,9 @@ export function evaluateMarketScope(input: {
       matchedName: null,
       bypassesScope: false,
       audit: null,
-      message: 'Asset query is empty or contains no alphanumeric ticker characters (0 API credits used).'
+      message:
+        searchCheck.error ||
+        'Asset query is empty or contains no alphanumeric ticker characters (0 API credits used).'
     };
   }
 

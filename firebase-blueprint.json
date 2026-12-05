@@ -85,6 +85,11 @@
           "minLength": 1,
           "maxLength": 16
         },
+        "whitepaperSource": {
+          "type": "object",
+          "$ref": "#/entities/WhitepaperSourceMeta",
+          "description": "Optional bounded provenance metadata when audited from a PDF whitepaper."
+        },
         "isArchived": {
           "type": "boolean",
           "description": "Indicates this audit document is published to the shared vault."
@@ -145,6 +150,37 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "WhitepaperSourceMeta": {
+      "title": "WhitepaperSourceMeta",
+      "description": "Bounded provenance metadata for a signed-in member's PDF whitepaper forensic audit (never stores raw PDF bytes).",
+      "type": "object",
+      "properties": {
+        "fileName": {
+          "type": "string",
+          "description": "Sanitized PDF whitepaper file name.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "sizeBytes": {
+          "type": "integer",
+          "description": "Original PDF byte size (1 .. 15728640)."
+        },
+        "sha256Short": {
+          "type": "string",
+          "description": "16-character lowercase SHA-256 hex digest prefix.",
+          "minLength": 16,
+          "maxLength": 16,
+          "pattern": "^[0-9a-f]{16}$"
+        },
+        "uploadedAtLabel": {
+          "type": "string",
+          "description": "Formatted timestamp string for whitepaper upload.",
+          "minLength": 1,
+          "maxLength": 64
+        }
+      },
+      "required": ["fileName", "sizeBytes", "sha256Short", "uploadedAtLabel"]
     },
     "GainsCohortSnapshot": {
       "title": "GainsCohortSnapshot",

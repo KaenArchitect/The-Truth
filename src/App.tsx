@@ -32,6 +32,7 @@ import {
   Database,
   Download,
   ExternalLink,
+  FileText,
   Flame,
   FlaskConical,
   Globe,
@@ -216,8 +217,7 @@ import {
   classifyAuditQueryForSandbox,
   getAuditProvenance,
   getAuditRevisionAnalysis,
-  isSandboxUrlEnabled,
-  partitionTickersByEcosystem
+  isSandboxUrlEnabled
 } from './data/auditProvenance.ts';
 const GenesisThesisModal = lazy(() =>
   import('./components/GenesisThesisModal.tsx').then((m) => ({
@@ -226,8 +226,29 @@ const GenesisThesisModal = lazy(() =>
 );
 import { GeniusSearchWaveRings } from './components/GeniusSearchWaveRings.tsx';
 import { AuditChaosWaveRings } from './components/AuditChaosWaveRings.tsx';
+import { WhitepaperAuditPanel } from './components/WhitepaperAuditPanel.tsx';
 import { GeniusUniverseBackground } from './components/GeniusUniverseBackground.tsx';
 import { GlobalTimeMachineSlider } from './components/GlobalTimeMachineSlider.tsx';
+import {
+  DORMANT_NUCLEUS_ACCENT,
+  FISSION_FUSE_DURATION_MS,
+  FISSION_GATHER_SUBLINES_STANDARD,
+  FISSION_GATHER_SUBLINES_WHITEPAPER,
+  FISSION_PREBUBBLE_SIZE_PX,
+  UNIFORM_INVARIANT_LOCK_MS,
+  UNIFORM_INVARIANT_TICK_MS,
+  UNIFORM_INVARIANT_TICKS,
+  computeDynamicSingleStageLayout,
+  computeUniformInvariantProgressPct,
+  filterNonSandboxAudits,
+  isWhitepaperSandboxAudit,
+  partitionTickersWithSandbox,
+  resolveFissionStageGeometry,
+  resolveWhitepaperSandboxTicker,
+  shouldTransitionFromGatheringToFusing,
+  type AuditExecutionPhase,
+  type WhitepaperPdfUploadPayload
+} from './data/whitepaperAndFissionAudit.ts';
 import {
   type GlobalTimelineYear,
   getGlobalTimelineStop,
@@ -262,6 +283,13 @@ import {
   isBrowserZoomAtLeast150,
   shouldShowFloatingCornerControls
 } from './data/displayScale.ts';
+import {
+  MAX_AUDIT_SEARCH_CHARS,
+  MAX_CHALLENGE_INPUT_CHARS,
+  clampSearchBarDraft,
+  validateChallengeOrBreakdownInput,
+  validateStrictSearchTickerQuery
+} from './data/inputGuardrails.ts';
 
 const PRELOADED_TICKER_SET = new Set(Object.keys(PRELOADED_AUDITS));
 
@@ -357,6 +385,8 @@ interface AuditStreamTracker {
   result: AuditData | null;
   quota: QuotaStatus | null;
   sandbox: boolean;
+  firstChunkArrived: boolean;
+  serverPhaseDetail: string | null;
   unlockedCount: number;
   colors: Record<number, string>;
   scores: Record<number, number>;
@@ -364,7 +394,9 @@ interface AuditStreamTracker {
 }
 
 interface AuditSseEvent {
-  type: 'intel' | 'chunk' | 'done' | 'error';
+  type: 'phase' | 'intel' | 'chunk' | 'done' | 'error';
+  phase?: 'GATHERING' | 'GRADING';
+  detail?: string;
   sources?: GroundingSource[];
   text?: string;
   audit?: AuditData | null;
@@ -430,15 +462,20 @@ function loadLocalLogsSnapshot(): Record<string, InvariantLogEntry[]> {
 function ProvenanceBadgesStrip({
   audit,
   isSandbox,
-  compact = false
+  compact = false,
+  showFreshIntel = false,
+  accent
 }: {
   audit: AuditData;
   isSandbox: boolean;
   compact?: boolean;
+  showFreshIntel?: boolean;
+  accent?: ReturnType<typeof getGradeAccent>;
 }) {
+  const effectiveIsSandbox = isWhitepaperSandboxAudit(audit, isSandbox);
   const prov = getAuditProvenance(audit, {
     preloadedTickers: PRELOADED_TICKER_SET,
-    isSandbox
+    isSandbox: effectiveIsSandbox
   });
 
   return (
@@ -480,13 +517,49 @@ function ProvenanceBadgesStrip({
         </span>
       )}
 
+      {audit.whitepaperSource && (
+        <span
+          data-testid="whitepaper-provenance-badge"
+          title={`Simulated as-if-live from PDF Whitepaper "${audit.whitepaperSource.fileName}"${audit.whitepaperSource.sha256Short ? ` (sha256:${audit.whitepaperSource.sha256Short})` : ''} in Builder Sandbox so unreleased protocol designs can be stress-tested before launch.`}
+          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#49EACB]/12 text-[#49EACB] border border-[#49EACB]/40 font-semibold"
+        >
+          <FileText className="w-2.5 h-2.5 shrink-0" />
+          <span>PDF Whitepaper • Simulated Live</span>
+        </span>
+      )}
+
       {prov.isSandbox && (
         <span
-          title="Sandbox / Local Preview audit stored strictly in browser localStorage and excluded from the public archive."
+          data-testid="sandbox-provenance-badge"
+          title="Builder Sandbox / Local Preview audit stored strictly in browser localStorage and excluded from the public archive & Live Gains cohorts."
           className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/12 text-amber-300 border border-amber-400/40 font-semibold"
         >
           <FlaskConical className="w-2.5 h-2.5 shrink-0" />
-          <span>Sandbox • Local Only</span>
+          <span>{audit.whitepaperSource ? 'Builder Sandbox' : 'Sandbox • Local Only'}</span>
+        </span>
+      )}
+
+      {showFreshIntel && audit.lastFreshAuditAt && accent && (
+        <span
+          className="color-glide px-2.5 py-0.5 rounded-full inline-flex items-center gap-1 font-semibold"
+          style={{
+            backgroundColor: accent.secondarySoftBg,
+            color: accent.secondary,
+            border: `1px solid ${accent.secondaryBorder}`
+          }}
+        >
+          <span>Fresh Intel • {audit.lastFreshAuditAt}</span>
+          {audit.scoreDelta !== null && audit.scoreDelta !== undefined && (
+            <span className="opacity-85">
+              (
+              {audit.scoreDelta === 0
+                ? 'Δ 0.0'
+                : audit.scoreDelta > 0
+                ? `+${formatScore(audit.scoreDelta)}`
+                : formatScore(audit.scoreDelta)}
+              )
+            </span>
+          )}
         </span>
       )}
     </div>
@@ -667,6 +740,8 @@ function ThermodynamicAuditApp() {
 
   // Live Custom Audit State
   const [isAuditing, setIsAuditing] = useState(false);
+  const [auditPhase, setAuditPhase] = useState<AuditExecutionPhase>('IDLE');
+  const [fissionSubline, setFissionSubline] = useState('');
   const [auditStatusMsg, setAuditStatusMsg] = useState('');
   const [auditError, setAuditError] = useState<string | null>(null);
   const [scanTargetTicker, setScanTargetTicker] = useState('');
@@ -740,6 +815,15 @@ function ThermodynamicAuditApp() {
     [viewportMetrics, stackBasketsBelow]
   );
   const pinOrientationMode = resolvePinOrientationMode(viewportMetrics);
+
+  // Live header & bottom-dock measurements so single-stage bubble always gets maximum vertical room
+  const headerMeasureRef = useRef<HTMLElement | null>(null);
+  const bottomDockMeasureRef = useRef<HTMLDivElement | null>(null);
+  const [measuredHeaderHeightPx, setMeasuredHeaderHeightPx] = useState<number | null>(null);
+  const [measuredSettledDockHeightPx, setMeasuredSettledDockHeightPx] = useState<number | null>(
+    null
+  );
+  const [measuredActiveDockHeightPx, setMeasuredActiveDockHeightPx] = useState<number | null>(null);
 
   // Refs for the Grade-Scaled Harmonic Wave Circle Shape (when not hovering)
   const mainWavePathRef = useRef<SVGPathElement | null>(null);
@@ -987,22 +1071,70 @@ function ThermodynamicAuditApp() {
       }),
     [sortedTickers, displayAudits]
   );
-  const { coreTickers: corePassedTickers, ecosystemTickers: ecosystemPassedTickers } = useMemo(
-    () => partitionTickersByEcosystem(passedTickers, displayAudits),
-    [passedTickers, displayAudits]
-  );
-  const { coreTickers: coreFailedTickers, ecosystemTickers: ecosystemFailedTickers } = useMemo(
-    () => partitionTickersByEcosystem(failedTickers, displayAudits),
-    [failedTickers, displayAudits]
-  );
-  const { coreTickers: coreDirectoryTickers, ecosystemTickers: ecosystemDirectoryTickers } = useMemo(
-    () => partitionTickersByEcosystem(archiveSortedTickers, audits),
-    [archiveSortedTickers, audits]
-  );
-  const sandboxTickerSet = useMemo(() => new Set(sandboxTickers), [sandboxTickers]);
+  const sandboxTickerSet = useMemo(() => {
+    const next = new Set(sandboxTickers);
+    for (const [tk, item] of Object.entries(audits)) {
+      if (!PRELOADED_AUDITS[tk] && isWhitepaperSandboxAudit(item)) {
+        next.add(tk);
+      }
+    }
+    return next;
+  }, [sandboxTickers, audits]);
 
-  const auditsRef = useRef(audits);
-  auditsRef.current = audits;
+  const {
+    coreTickers: corePassedTickers,
+    ecosystemTickers: ecosystemPassedTickers,
+    sandboxTickers: sandboxPassedTickers
+  } = useMemo(
+    () =>
+      partitionTickersWithSandbox(
+        passedTickers,
+        displayAudits,
+        sandboxTickerSet,
+        PRELOADED_TICKER_SET
+      ),
+    [passedTickers, displayAudits, sandboxTickerSet]
+  );
+  const {
+    coreTickers: coreFailedTickers,
+    ecosystemTickers: ecosystemFailedTickers,
+    sandboxTickers: sandboxFailedTickers
+  } = useMemo(
+    () =>
+      partitionTickersWithSandbox(
+        failedTickers,
+        displayAudits,
+        sandboxTickerSet,
+        PRELOADED_TICKER_SET
+      ),
+    [failedTickers, displayAudits, sandboxTickerSet]
+  );
+  const {
+    coreTickers: coreDirectoryTickers,
+    ecosystemTickers: ecosystemDirectoryTickers,
+    sandboxTickers: sandboxDirectoryTickers
+  } = useMemo(
+    () =>
+      partitionTickersWithSandbox(
+        archiveSortedTickers,
+        audits,
+        sandboxTickerSet,
+        PRELOADED_TICKER_SET
+      ),
+    [archiveSortedTickers, audits, sandboxTickerSet]
+  );
+
+  const nonSandboxAudits = useMemo(
+    () => filterNonSandboxAudits(audits, sandboxTickerSet, PRELOADED_TICKER_SET),
+    [audits, sandboxTickerSet]
+  );
+  const nonSandboxDisplayAudits = useMemo(
+    () => filterNonSandboxAudits(displayAudits, sandboxTickerSet, PRELOADED_TICKER_SET),
+    [displayAudits, sandboxTickerSet]
+  );
+
+  const nonSandboxAuditsRef = useRef(nonSandboxAudits);
+  nonSandboxAuditsRef.current = nonSandboxAudits;
   const gainsCohortRecordRef = useRef(gainsCohortRecord);
   gainsCohortRecordRef.current = gainsCohortRecord;
   const isSyncingBasketGainsRef = useRef(false);
@@ -1012,7 +1144,7 @@ function ThermodynamicAuditApp() {
     isSyncingBasketGainsRef.current = true;
     try {
       const currentSynced = buildBasketSyncedCohortRecord(
-        auditsRef.current,
+        nonSandboxAuditsRef.current,
         gainsCohortRecordRef.current
       );
       const allItems = [...currentSynced.passed, ...currentSynced.failed];
@@ -1103,7 +1235,7 @@ function ThermodynamicAuditApp() {
             );
             const resolvedExtraSet = new Set(Object.keys(payload?.extraResolvedEntries || {}));
             const localSynced = buildBasketSyncedCohortRecord(
-              auditsRef.current,
+              nonSandboxAuditsRef.current,
               sanitizedServerRecord
             );
             const hasUnsyncedCustomTicker = [
@@ -1130,11 +1262,11 @@ function ThermodynamicAuditApp() {
 
   const auditBasketSyncKey = useMemo(
     () =>
-      Object.entries(audits)
+      Object.entries(nonSandboxAudits)
         .map(([k, a]) => `${k}:${a?.grade || ''}:${a?.totalScore ?? ''}`)
         .sort()
         .join('|'),
-    [audits]
+    [nonSandboxAudits]
   );
   const prevAuditBasketSyncKeyRef = useRef(auditBasketSyncKey);
   useEffect(() => {
@@ -1157,7 +1289,7 @@ function ThermodynamicAuditApp() {
   );
 
   const basketGainsSummary = useMemo(() => {
-    const synced = buildBasketSyncedCohortRecord(displayAudits, gainsCohortRecord);
+    const synced = buildBasketSyncedCohortRecord(nonSandboxDisplayAudits, gainsCohortRecord);
     const activeBaselineMode = resolveTimelineBaselineMode(timelineYear, 'ALL_TIME');
     return computeCohortAggregateSummary(
       computeCohortLiquidMetricsList(synced.passed, activeBaselineMode, gainsLiveSpots),
@@ -1165,7 +1297,7 @@ function ThermodynamicAuditApp() {
       1000,
       false
     );
-  }, [displayAudits, timelineYear, gainsCohortRecord, gainsLiveSpots]);
+  }, [nonSandboxDisplayAudits, timelineYear, gainsCohortRecord, gainsLiveSpots]);
 
   const flashArchiveToast = (text: string, tone: ArchiveToastState['tone'] = 'hit') => {
     setArchiveToast({ text, tone });
@@ -1297,9 +1429,15 @@ function ThermodynamicAuditApp() {
         });
         if (Object.keys(serverAudits).length > 0) {
           setDynamicAliases((prev) => ({ ...prev, ...serverAliases }));
-          setAudits((prev) =>
-            canonicalizeAuditsCollection({ ...PRELOADED_AUDITS, ...prev, ...serverAudits })
-          );
+          setAudits((prev) => {
+            const localSandboxSaved = loadSandboxAuditsSnapshot();
+            return canonicalizeAuditsCollection({
+              ...PRELOADED_AUDITS,
+              ...prev,
+              ...serverAudits,
+              ...localSandboxSaved
+            });
+          });
         }
       })
       .catch(() => {});
@@ -1406,13 +1544,15 @@ function ThermodynamicAuditApp() {
 
         setArchivedCloudCount(Object.keys(remoteAudits).length);
         setDynamicAliases((prev) => ({ ...prev, ...remoteAliases }));
-        setAudits((prev) =>
-          canonicalizeAuditsCollection({
+        setAudits((prev) => {
+          const localSandboxSaved = loadSandboxAuditsSnapshot();
+          return canonicalizeAuditsCollection({
             ...PRELOADED_AUDITS,
             ...prev,
-            ...remoteAudits
-          })
-        );
+            ...remoteAudits,
+            ...localSandboxSaved
+          });
+        });
         setInvLogs((prev) => ({
           ...prev,
           ...remoteLogs
@@ -1634,6 +1774,23 @@ function ThermodynamicAuditApp() {
     } finally {
       setAdminActionBusy(null);
     }
+  };
+
+  const handleDeleteLocalSandboxAudit = (ticker: string) => {
+    const cleanTk = String(ticker || '')
+      .toUpperCase()
+      .replace(/[^A-Z0-9_-]/g, '');
+    if (!cleanTk || PRELOADED_AUDITS[cleanTk]) return;
+
+    setSandboxTickers((prev) => prev.filter((k) => k !== cleanTk));
+    setAudits((prev) => {
+      const next = { ...prev };
+      delete next[cleanTk];
+      return canonicalizeAuditsCollection(next);
+    });
+    setPinnedKeys((prev) => prev.filter((k) => k !== cleanTk));
+    setActiveKey((prev) => (prev === cleanTk ? null : prev));
+    flashArchiveToast(`Removed $${cleanTk} from local Builder Sandbox`, 'warn');
   };
 
   const handleImportArchiveSnapshot = async () => {
@@ -2008,7 +2165,13 @@ function ThermodynamicAuditApp() {
     : IDLE_LANDING_ACCENT;
   const activeScanStage = CORE_SCAN_STAGES[scanStepIdx] || CORE_SCAN_STAGES[0];
   const runningAuditState = isAuditing ? computeRunningAuditAccent(resolvedStepScores) : null;
-  const accent = isAuditing && runningAuditState ? runningAuditState.accent : baseAccent;
+  const accent = isAuditing
+    ? auditPhase === 'GATHERING'
+      ? DORMANT_NUCLEUS_ACCENT
+      : runningAuditState
+      ? runningAuditState.accent
+      : baseAccent
+    : baseAccent;
 
   const activeTutorialSteps = isMobileViewport ? MOBILE_TUTORIAL_STEPS : TUTORIAL_STEPS;
   const activeTutorialStep =
@@ -2026,6 +2189,40 @@ function ThermodynamicAuditApp() {
     currentAudit.invariants.find((i) => i.id === hoveredInvId) || null;
   const activeModalInvariant =
     currentAudit.invariants.find((i) => i.id === modalInvId) || currentAudit.invariants[0];
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof ResizeObserver === 'undefined') return undefined;
+    const headerEl = headerMeasureRef.current;
+    const dockEl = bottomDockMeasureRef.current;
+
+    const syncHeights = () => {
+      if (headerEl) {
+        const h = Math.round(headerEl.getBoundingClientRect().height);
+        if (h > 40) {
+          setMeasuredHeaderHeightPx((prev) => (prev !== null && Math.abs(prev - h) < 2 ? prev : h));
+        }
+      }
+      if (dockEl) {
+        const d = Math.round(dockEl.getBoundingClientRect().height);
+        if (d > 20) {
+          setMeasuredActiveDockHeightPx((prev) =>
+            prev !== null && Math.abs(prev - d) < 2 ? prev : d
+          );
+          if (!isAuditing && !activeHoveredInvariant) {
+            setMeasuredSettledDockHeightPx((prev) =>
+              prev !== null && Math.abs(prev - d) < 2 ? prev : d
+            );
+          }
+        }
+      }
+    };
+
+    syncHeights();
+    const ro = new ResizeObserver(() => syncHeights());
+    if (headerEl) ro.observe(headerEl);
+    if (dockEl) ro.observe(dockEl);
+    return () => ro.disconnect();
+  }, [isLandingIdle, isMultiStage, isAuditing, activeHoveredInvariant, currentAudit.ticker]);
   const currentGeniusParagraphs = useMemo(
     () => getGeniusForensicParagraphs(currentAudit),
     [currentAudit]
@@ -2585,6 +2782,8 @@ function ThermodynamicAuditApp() {
     setModalInvId(null);
 
     setIsAuditing(true);
+    setAuditPhase('GRADING');
+    setFissionSubline('');
     setScanTargetTicker(targetAudit.ticker);
     setScanStepIdx(0);
     setScanCodeTick(0);
@@ -2659,6 +2858,8 @@ function ThermodynamicAuditApp() {
       );
     } finally {
       setIsAuditing(false);
+      setAuditPhase('IDLE');
+      setFissionSubline('');
       setAuditStatusMsg('');
     }
   };
@@ -2667,9 +2868,23 @@ function ThermodynamicAuditApp() {
   const performLiveGroundedAudit = async (
     rawQuery: string,
     existingBaseline: AuditData | null = null,
-    requestedYear: GlobalTimelineYear = timelineYear
+    requestedYear: GlobalTimelineYear = timelineYear,
+    whitepaperPdf: WhitepaperPdfUploadPayload | null = null,
+    explicitSandboxOverride?: boolean
   ) => {
-    if (!rawQuery || isAuditing) return;
+    if ((!rawQuery && !whitepaperPdf) || isAuditing) return;
+
+    if (!whitepaperPdf || rawQuery.trim().length > 0) {
+      const searchGuardrail = validateStrictSearchTickerQuery(rawQuery);
+      if (!searchGuardrail.ok) {
+        setAuditError(
+          searchGuardrail.error ||
+            `Search is limited to tickers or short asset names (${MAX_AUDIT_SEARCH_CHARS} characters max).`
+        );
+        return;
+      }
+      rawQuery = searchGuardrail.sanitizedQuery;
+    }
 
     const sandboxDecision = classifyAuditQueryForSandbox(
       rawQuery,
@@ -2677,9 +2892,13 @@ function ThermodynamicAuditApp() {
       isSandboxMode,
       PRELOADED_TICKER_SET
     );
-    const effectiveSandbox = existingBaseline
-      ? isSandboxMode || sandboxTickerSet.has(existingBaseline.ticker)
-      : sandboxDecision.isSandbox;
+    const effectiveSandbox =
+      Boolean(whitepaperPdf) ||
+      (explicitSandboxOverride !== undefined
+        ? explicitSandboxOverride
+        : existingBaseline
+        ? isSandboxMode || sandboxTickerSet.has(existingBaseline.ticker)
+        : sandboxDecision.isSandbox);
 
     const normalized = rawQuery
       .replace(/^\$/, '')
@@ -2688,7 +2907,7 @@ function ThermodynamicAuditApp() {
     const canonicalGuess = resolveCanonicalAssetTicker(normalized);
     const displayTarget = existingBaseline
       ? resolveCanonicalAssetTicker(existingBaseline.ticker) || existingBaseline.ticker
-      : canonicalGuess.slice(0, 8) || normalized.slice(0, 8) || 'ASSET';
+      : canonicalGuess.slice(0, 8) || normalized.slice(0, 8) || 'PDF';
 
     // If the user is on a historical stop before a known asset's genesis (e.g. searching BTC on 1971),
     // advance to the asset's earliest valid Time Machine stop so we audit a real epoch.
@@ -2707,25 +2926,25 @@ function ThermodynamicAuditApp() {
       setTimelineYear(effectiveTimelineYear);
     }
 
+    const initialSubline = whitepaperPdf
+      ? `Ingesting "${whitepaperPdf.fileName}" & simulating live consensus in Builder Sandbox...`
+      : effectiveTimelineYear !== 'PRESENT'
+      ? `Pulling <= ${effectiveTimelineYear} historical statutes & consensus receipts...`
+      : `Pulling live consensus, supply & codebase receipts for ${rawQuery.toUpperCase()}...`;
+
     setIsAuditing(true);
+    setAuditPhase('GATHERING');
+    setFissionSubline(initialSubline);
     setSearchInput('');
     setHoveredInvId(null);
     setAuditError(null);
     setScanTargetTicker(displayTarget);
     setScanStepIdx(0);
     setScanCodeTick(0);
-    setScanProgressPct(4);
+    setScanProgressPct(0);
     setResolvedStepColors({});
     setResolvedStepScores({});
-    setAuditStatusMsg(
-      effectiveTimelineYear !== 'PRESENT'
-        ? `Pulling <= ${effectiveTimelineYear} historical intel for $${displayTarget} via Google Search...`
-        : existingBaseline
-        ? `Re-auditing $${displayTarget} via Live Google Search...`
-        : effectiveSandbox
-        ? `Sandbox Preview: scanning ${rawQuery.toUpperCase()} (local only)...`
-        : `Pulling fresh GitHub & consensus intel for ${rawQuery.toUpperCase()}...`
-    );
+    setAuditStatusMsg(`Gathering & Organizing Information — ${initialSubline}`);
 
     const tracker: AuditStreamTracker = {
       done: false,
@@ -2736,6 +2955,8 @@ function ThermodynamicAuditApp() {
       result: null,
       quota: null,
       sandbox: effectiveSandbox,
+      firstChunkArrived: false,
+      serverPhaseDetail: null,
       unlockedCount: 0,
       colors: {},
       scores: {},
@@ -2758,11 +2979,15 @@ function ThermodynamicAuditApp() {
         body: JSON.stringify({
           query: rawQuery,
           existingBaseline,
-          bypassCache: Boolean(existingBaseline) || effectiveTimelineYear !== 'PRESENT',
+          bypassCache:
+            Boolean(existingBaseline) ||
+            Boolean(whitepaperPdf) ||
+            effectiveTimelineYear !== 'PRESENT',
           timelineYear: effectiveTimelineYear,
           sandbox: effectiveSandbox,
           clientId,
-          userId: archiveUser?.uid || null
+          userId: archiveUser?.uid || null,
+          ...(whitepaperPdf ? { whitepaperPdf } : {})
         })
       });
 
@@ -2809,9 +3034,14 @@ function ThermodynamicAuditApp() {
                 tracker.quota = evt.quota;
                 setDailyQuota(evt.quota);
               }
-              if (evt.type === 'intel' && Array.isArray(evt.sources)) {
+              if (evt.type === 'phase' && evt.detail) {
+                tracker.serverPhaseDetail = evt.detail;
+                setFissionSubline(evt.detail);
+                setAuditStatusMsg(`Gathering & Organizing Information — ${evt.detail}`);
+              } else if (evt.type === 'intel' && Array.isArray(evt.sources)) {
                 tracker.freshSources = evt.sources;
               } else if (evt.type === 'chunk' && evt.text) {
+                tracker.firstChunkArrived = true;
                 accumulatedJson += evt.text;
                 const progress = inspectStreamedAuditProgress(accumulatedJson);
                 tracker.unlockedCount = Math.max(tracker.unlockedCount, progress.completedCount);
@@ -2822,6 +3052,7 @@ function ThermodynamicAuditApp() {
                 tracker.outOfScopeMessage =
                   evt.message ||
                   `Returned null: "${rawQuery}" could not be resolved to a valid asset or physical commodity.`;
+                tracker.firstChunkArrived = true;
                 tracker.done = true;
               } else if (evt.type === 'done' && evt.audit) {
                 if (typeof evt.sandbox === 'boolean') {
@@ -2837,6 +3068,9 @@ function ThermodynamicAuditApp() {
                     : enforced;
                 tracker.result = enforced;
                 tracker.freshSources = evt.sources || enforced.freshSources || tracker.freshSources;
+                if (enforced.ticker) {
+                  setScanTargetTicker(enforced.ticker);
+                }
                 for (let k = 0; k < 6; k++) {
                   const inv = displayForSteps.invariants[k];
                   if (inv) {
@@ -2844,6 +3078,7 @@ function ThermodynamicAuditApp() {
                     tracker.colors[k] = getScoreStyle(inv.score).color;
                   }
                 }
+                tracker.firstChunkArrived = true;
                 tracker.unlockedCount = 6;
                 tracker.done = true;
               } else if (evt.type === 'error') {
@@ -2869,6 +3104,45 @@ function ThermodynamicAuditApp() {
     });
 
     const scanLoopPromise = (async () => {
+      const gatherStartMs = Date.now();
+      const gatherLines = whitepaperPdf
+        ? FISSION_GATHER_SUBLINES_WHITEPAPER
+        : FISSION_GATHER_SUBLINES_STANDARD;
+      let gatherTick = 0;
+
+      // Stage A: Hold Dormant Grey Main Bubble + Upper Chaotic 6-Wave Radial Fission Bubble
+      // while server gathers web/PDF evidence and completes initial reasoning.
+      while (
+        !shouldTransitionFromGatheringToFusing({
+          elapsedGatherMs: Date.now() - gatherStartMs,
+          firstChunkArrived: tracker.firstChunkArrived,
+          done: tracker.done,
+          failed: tracker.failed,
+          outOfScope: tracker.outOfScope
+        })
+      ) {
+        if (!tracker.serverPhaseDetail) {
+          const line = gatherLines[Math.floor(gatherTick / 6) % gatherLines.length];
+          setFissionSubline(line);
+          setAuditStatusMsg(`Gathering & Organizing Information — ${line}`);
+        }
+        gatherTick++;
+        await new Promise((r) => setTimeout(r, 140));
+      }
+
+      if (tracker.failed || tracker.outOfScope) return;
+
+      // Stage B: Radial Fission Bubble plunges into the grey main bubble, transferring chaos wave energy
+      setAuditPhase('FUSING');
+      setAuditStatusMsg(`Transferring radial fission chaos energy into $${displayTarget}...`);
+      await new Promise((r) => setTimeout(r, FISSION_FUSE_DURATION_MS));
+
+      if (tracker.failed || tracker.outOfScope) return;
+
+      // Stage C: Ignite Main Bubble & Grade 01 -> 06 at a uniform, equal cadence
+      setAuditPhase('GRADING');
+      triggerScanPulse();
+
       for (let step = 0; step < 6; step++) {
         if (tracker.failed || tracker.outOfScope) break;
         const stage = CORE_SCAN_STAGES[step];
@@ -2882,14 +3156,13 @@ function ThermodynamicAuditApp() {
         let tick = 0;
         while (!tracker.failed && !tracker.outOfScope) {
           setScanCodeTick(tick);
+          const nextPct = computeUniformInvariantProgressPct(step, tick, UNIFORM_INVARIANT_TICKS);
+          setScanProgressPct((prev) => Math.max(prev, nextPct));
           tick++;
 
-          const basePct = Math.round(((step + Math.min(0.85, tick * 0.14)) / 6) * 100);
-          setScanProgressPct((prev) => Math.max(prev, Math.min(98, basePct)));
-
           const ready = tracker.done || tracker.unlockedCount > step;
-          if (ready && tick >= 3) break;
-          await new Promise((r) => setTimeout(r, 140));
+          if (ready && tick >= UNIFORM_INVARIANT_TICKS) break;
+          await new Promise((r) => setTimeout(r, UNIFORM_INVARIANT_TICK_MS));
         }
 
         if (tracker.failed || tracker.outOfScope) break;
@@ -2906,7 +3179,7 @@ function ThermodynamicAuditApp() {
             ? `[${stage.id}/06] ${stage.shortName} Complete (-) -> ${formatScore(stepScore)}/1.0`
             : `[${stage.id}/06] ${stage.shortName} Locked (-)`
         );
-        await new Promise((r) => setTimeout(r, tracker.done ? 180 : 220));
+        await new Promise((r) => setTimeout(r, UNIFORM_INVARIANT_LOCK_MS));
       }
     })();
 
@@ -2923,7 +3196,24 @@ function ThermodynamicAuditApp() {
         throw tracker.error || new Error('Incomplete 6-invariant payload returned.');
       }
 
-      const builtAudit = tracker.result;
+      const resolvedTicker = whitepaperPdf
+        ? resolveWhitepaperSandboxTicker(tracker.result.ticker, PRELOADED_TICKER_SET)
+        : tracker.result.ticker;
+      const priorSandboxAudit =
+        whitepaperPdf && audits[resolvedTicker] && !PRELOADED_AUDITS[resolvedTicker]
+          ? audits[resolvedTicker]
+          : null;
+      const builtAudit: AuditData = {
+        ...tracker.result,
+        ticker: resolvedTicker,
+        ...(priorSandboxAudit
+          ? {
+              scoreDelta: Number(
+                (Number(tracker.result.totalScore) - Number(priorSandboxAudit.totalScore)).toFixed(2)
+              )
+            }
+          : {})
+      };
       const cleanTicker = builtAudit.ticker;
       const mergedForArchive = hasDedicatedTimelineCoverage(builtAudit, effectiveTimelineYear)
         ? attachHistoricalAuditToBaseline(
@@ -2937,7 +3227,7 @@ function ThermodynamicAuditApp() {
             effectiveTimelineYear
           );
 
-      if (tracker.sandbox && !PRELOADED_AUDITS[cleanTicker]) {
+      if ((tracker.sandbox || Boolean(whitepaperPdf)) && !PRELOADED_AUDITS[cleanTicker]) {
         setSandboxTickers((prev) => (prev.includes(cleanTicker) ? prev : [...prev, cleanTicker]));
       }
       setScanTargetTicker(cleanTicker);
@@ -2971,7 +3261,9 @@ function ThermodynamicAuditApp() {
       setHoveredInvId(null);
       setSearchInput('');
       triggerScanPulse();
-      void syncBasketLiveGains();
+      if (!tracker.sandbox && !whitepaperPdf) {
+        void syncBasketLiveGains();
+      }
 
       const quotaSuffix =
         tracker.quota?.unlimited || isAdminSession
@@ -2982,7 +3274,12 @@ function ThermodynamicAuditApp() {
       const yearBadge =
         effectiveTimelineYear !== 'PRESENT' ? ` (<= ${effectiveTimelineYear} Horizon)` : '';
 
-      if (tracker.sandbox) {
+      if (whitepaperPdf) {
+        flashArchiveToast(
+          `Builder Sandbox ($${cleanTicker}${yearBadge}) simulated as-if-live — ready to stress-test & tighten invariants${quotaSuffix}`,
+          'saved'
+        );
+      } else if (tracker.sandbox) {
         flashArchiveToast(
           `Sandbox Preview ($${cleanTicker}${yearBadge}) saved locally in browser only — excluded from public archive${quotaSuffix}`,
           'warn'
@@ -3007,6 +3304,8 @@ function ThermodynamicAuditApp() {
       );
     } finally {
       setIsAuditing(false);
+      setAuditPhase('IDLE');
+      setFissionSubline('');
       setAuditStatusMsg('');
     }
   };
@@ -3322,6 +3621,17 @@ function ThermodynamicAuditApp() {
       return;
     }
 
+    const challengeGuardrail = validateChallengeOrBreakdownInput(rawClaim, 'CHALLENGE');
+    if (!challengeGuardrail.ok) {
+      setSingleInvNotice({
+        type: 'error',
+        text:
+          challengeGuardrail.error ||
+          'Custom instructions outside the 6-invariant rubric are disabled. Submit verifiable technical evidence only.'
+      });
+      return;
+    }
+
     const normalizedClaim = rawClaim.toLowerCase().replace(/\s+/g, ' ');
     const currentFormattedInvScore = formatScore(targetInv.score);
     const existingChallengeHit =
@@ -3532,6 +3842,18 @@ function ThermodynamicAuditApp() {
     const userQuestion = String(
       overrideQuestion !== null ? overrideQuestion : invPromptInputs[logKey] || ''
     ).trim();
+    if (userQuestion) {
+      const breakdownGuardrail = validateChallengeOrBreakdownInput(userQuestion, 'BREAKDOWN');
+      if (!breakdownGuardrail.ok) {
+        setSingleInvNotice({
+          type: 'error',
+          text:
+            breakdownGuardrail.error ||
+            'Custom instructions outside the 6-invariant rubric are disabled.'
+        });
+        return;
+      }
+    }
     const expectedTag = isGeniusMode ? 'GENIUS DEEP-DIVE' : 'NORMIE BREAKDOWN';
 
     const existingBreakdown =
@@ -3645,9 +3967,19 @@ function ThermodynamicAuditApp() {
 
   const handleSearchSubmit = async (e?: FormEvent<HTMLFormElement>) => {
     if (e) e.preventDefault();
-    const rawQuery = searchInput.trim();
-    if (!rawQuery || isAuditing) return;
+    const rawDraft = searchInput.trim();
+    if (!rawDraft || isAuditing) return;
     trackDotDiscovery('hands_on_tool');
+
+    const queryGuardrail = validateStrictSearchTickerQuery(rawDraft);
+    if (!queryGuardrail.ok) {
+      setAuditError(
+        queryGuardrail.error ||
+          `Search is limited to tickers or short asset names (${MAX_AUDIT_SEARCH_CHARS} characters max).`
+      );
+      return;
+    }
+    const rawQuery = queryGuardrail.sanitizedQuery;
 
     const normalized = rawQuery
       .replace(/^\$/, '')
@@ -4528,6 +4860,31 @@ function ThermodynamicAuditApp() {
                 </div>
               </div>
             )}
+            {sandboxPassedTickers.length > 0 && (
+              <div
+                data-testid="passed-builder-sandbox-section"
+                className="pt-2 border-t border-amber-400/20 space-y-2"
+              >
+                <div className="font-mono text-[9px] uppercase tracking-widest text-amber-300/90 text-center flex items-center justify-center gap-1">
+                  <FlaskConical className="w-2.5 h-2.5 shrink-0" />
+                  <span>Builder Sandbox ({sandboxPassedTickers.length})</span>
+                </div>
+                <div className="flex flex-wrap items-center justify-center gap-2 lg:gap-3">
+                  {sandboxPassedTickers.map((tk, idx) => (
+                    <HarmonicProjectBubble
+                      key={tk}
+                      item={displayAudits[tk]}
+                      isSelected={activeKey === tk}
+                      isPinnedItem={pinnedStageSet.has(tk)}
+                      onSelectTicker={stableSelectTicker}
+                      onTogglePin={stableTogglePin}
+                      seedIndex={idx + 42}
+                      sizePx={displayMetrics.sidebarBubbleSizePx}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         </aside>
 
@@ -4609,6 +4966,35 @@ function ThermodynamicAuditApp() {
                 </div>
               </div>
             )}
+            {sandboxFailedTickers.length > 0 && (
+              <div
+                data-testid="failed-builder-sandbox-section"
+                className={`${
+                  coreFailedTickers.length > 0 || ecosystemFailedTickers.length > 0
+                    ? 'pt-2 border-t border-amber-400/20 '
+                    : ''
+                }space-y-2`}
+              >
+                <div className="font-mono text-[9px] uppercase tracking-widest text-amber-300/90 text-center flex items-center justify-center gap-1">
+                  <FlaskConical className="w-2.5 h-2.5 shrink-0" />
+                  <span>Builder Sandbox ({sandboxFailedTickers.length})</span>
+                </div>
+                <div className="flex flex-wrap items-center justify-center gap-2 lg:gap-3">
+                  {sandboxFailedTickers.map((tk, idx) => (
+                    <HarmonicProjectBubble
+                      key={tk}
+                      item={displayAudits[tk]}
+                      isSelected={activeKey === tk}
+                      isPinnedItem={pinnedStageSet.has(tk)}
+                      onSelectTicker={stableSelectTicker}
+                      onTogglePin={stableTogglePin}
+                      seedIndex={idx + 92}
+                      sizePx={displayMetrics.sidebarBubbleSizePx}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         </aside>
       </>
@@ -4623,8 +5009,10 @@ function ThermodynamicAuditApp() {
       basketGainsSummary.failCycleAvg,
       corePassedTickers,
       ecosystemPassedTickers,
+      sandboxPassedTickers,
       coreFailedTickers,
       ecosystemFailedTickers,
+      sandboxFailedTickers,
       displayAudits,
       activeKey,
       pinnedStageSet,
@@ -4694,6 +5082,27 @@ function ThermodynamicAuditApp() {
                       onSelectTicker={stableSelectTicker}
                       onTogglePin={stableTogglePin}
                       seedIndex={idx + 30}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+            {sandboxPassedTickers.length > 0 && (
+              <div className="pt-2 border-t border-amber-400/20 space-y-2">
+                <div className="font-mono text-[9.5px] uppercase tracking-widest text-amber-300/90 text-center flex items-center justify-center gap-1">
+                  <FlaskConical className="w-3 h-3 shrink-0" />
+                  <span>Builder Sandbox ({sandboxPassedTickers.length})</span>
+                </div>
+                <div className="flex flex-wrap items-center justify-center gap-3">
+                  {sandboxPassedTickers.map((tk, idx) => (
+                    <HarmonicProjectBubble
+                      key={tk}
+                      item={displayAudits[tk]}
+                      isSelected={activeKey === tk}
+                      isPinnedItem={pinnedStageSet.has(tk)}
+                      onSelectTicker={stableSelectTicker}
+                      onTogglePin={stableTogglePin}
+                      seedIndex={idx + 42}
                     />
                   ))}
                 </div>
@@ -4773,6 +5182,33 @@ function ThermodynamicAuditApp() {
                 </div>
               </div>
             )}
+            {sandboxFailedTickers.length > 0 && (
+              <div
+                className={`${
+                  coreFailedTickers.length > 0 || ecosystemFailedTickers.length > 0
+                    ? 'pt-2 border-t border-amber-400/20 '
+                    : ''
+                }space-y-2`}
+              >
+                <div className="font-mono text-[9.5px] uppercase tracking-widest text-amber-300/90 text-center flex items-center justify-center gap-1">
+                  <FlaskConical className="w-3 h-3 shrink-0" />
+                  <span>Builder Sandbox ({sandboxFailedTickers.length})</span>
+                </div>
+                <div className="flex flex-wrap items-center justify-center gap-3">
+                  {sandboxFailedTickers.map((tk, idx) => (
+                    <HarmonicProjectBubble
+                      key={tk}
+                      item={displayAudits[tk]}
+                      isSelected={activeKey === tk}
+                      isPinnedItem={pinnedStageSet.has(tk)}
+                      onSelectTicker={stableSelectTicker}
+                      onTogglePin={stableTogglePin}
+                      seedIndex={idx + 92}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         </aside>
       </div>
@@ -4785,8 +5221,10 @@ function ThermodynamicAuditApp() {
       basketGainsSummary.failCycleAvg,
       corePassedTickers,
       ecosystemPassedTickers,
+      sandboxPassedTickers,
       coreFailedTickers,
       ecosystemFailedTickers,
+      sandboxFailedTickers,
       displayAudits,
       activeKey,
       pinnedStageSet,
@@ -4846,7 +5284,7 @@ function ThermodynamicAuditApp() {
               data-grade={activeBackdropGrade}
               data-pulse-dur={pulseDur}
               className={`pointer-events-none fixed inset-0 overflow-hidden z-0 transition-opacity duration-700 ${
-                isGeniusMode ? 'opacity-0 bg-anim-paused' : 'opacity-100'
+                isGeniusMode ? 'opacity-0 invisible bg-anim-paused' : 'opacity-100 visible'
               } ${isAnyModalOpen || isTutorialOpen ? 'bg-anim-paused' : ''}`}
               style={{
                 ['--bg-pulse-dur' as string]: pulseDur,
@@ -4917,6 +5355,7 @@ function ThermodynamicAuditApp() {
           1. EDITORIAL HEADER: Centered Google-Style on Open -> Slides Up on Audit
          ===================================================================== */}
       <header
+        ref={headerMeasureRef}
         className={`relative z-30 w-full px-3 sm:px-4 lg:px-4 xl:px-6 flex flex-col items-center ${
           !isLandingIdle && isCompactHeight
             ? 'pt-2 md:pt-2.5 pb-0.5'
@@ -5460,15 +5899,27 @@ function ThermodynamicAuditApp() {
                   id="truth-audit-search"
                   name="truth-audit-query"
                   type="text"
+                  maxLength={MAX_AUDIT_SEARCH_CHARS}
                   autoComplete="off"
                   autoCorrect="off"
                   autoCapitalize="characters"
                   spellCheck={false}
                   value={searchInput}
-                  onChange={(e) => setSearchInput(e.target.value)}
-                  placeholder="Audit any crypto, physical metal, or fiat (e.g., USD, EUR, GOLD, KAS, BTC, SOL)..."
+                  onChange={(e) => {
+                    if (auditError) setAuditError(null);
+                    setSearchInput(clampSearchBarDraft(e.target.value));
+                  }}
+                  placeholder="Enter ticker (max 20 chars — e.g., $KAS, BTC, XAU, USD)..."
                   className="w-full appearance-none bg-transparent text-sm text-white placeholder-neutral-500 focus:outline-none font-mono"
                 />
+                {searchInput.length > 0 && !isAuditing && (
+                  <span
+                    aria-hidden="true"
+                    className="font-mono text-[10px] tabular-nums text-neutral-500 mr-2 shrink-0 select-none"
+                  >
+                    {searchInput.length}/{MAX_AUDIT_SEARCH_CHARS}
+                  </span>
+                )}
                 {isAuditing ? (
                   <span
                     className="color-glide px-3 py-1 rounded-full text-xs font-mono flex items-center gap-1.5 shrink-0"
@@ -5565,14 +6016,19 @@ function ThermodynamicAuditApp() {
           2B. CENTER ARENA (BLANK GOOGLE-STYLE LANDING, SINGLE SPHERE, OR 2–4 CONSTELLATIONS)
          ===================================================================== */}
       <main
-        style={
-          !stackBasketsBelow && displayMetrics.mainHorizontalPadPx
+        style={{
+          ...(!stackBasketsBelow && displayMetrics.mainHorizontalPadPx
             ? {
                 paddingLeft: `${displayMetrics.mainHorizontalPadPx}px`,
                 paddingRight: `${displayMetrics.mainHorizontalPadPx}px`
               }
-            : undefined
-        }
+            : {}),
+          ...(!stackBasketsBelow && !isLandingIdle && !isMultiStage
+            ? {
+                paddingBottom: `${isCompactHeight ? 54 : 64}px`
+              }
+            : {})
+        }}
         className={`relative z-10 flex-1 w-full ${
           stackBasketsBelow
             ? 'px-4 sm:px-6 pb-3 sm:pb-4'
@@ -5779,7 +6235,8 @@ function ThermodynamicAuditApp() {
                       style={{
                         opacity: showCollapsedDeltas ? 1 : 0,
                         transform: showCollapsedDeltas ? 'scale(1)' : 'scale(0.96)',
-                        transformOrigin: 'center center'
+                        transformOrigin: 'center center',
+                        willChange: showCollapsedDeltas && allowDeltaMotion ? 'transform' : undefined
                       }}
                     >
                       <svg
@@ -6477,53 +6934,52 @@ function ThermodynamicAuditApp() {
           })()
         ) : (
           (() => {
-            const subLgSideReserve = stackBasketsBelow ? 16 : 196;
-            const singleStageVerticalReservePx = isCompactHeight ? 480 : 536;
-            const subLgLandscapeScale = Math.max(
-              0.6,
-              Math.min(
-                1.05,
-                (viewportMetrics.width - subLgSideReserve * 2 - 20) / stageSize,
-                (viewportMetrics.height - (isCompactHeight ? 464 : 518)) / stageSize
-              )
-            );
-            const lgFitScale = !stackBasketsBelow
-              ? Math.min(
-                  displayMetrics.arenaScale,
-                  Math.max(
-                    0.64,
-                    Math.round(
-                      ((viewportMetrics.height - singleStageVerticalReservePx) / stageSize) * 100
-                    ) / 100
-                  )
-                )
-              : displayMetrics.arenaScale;
-            const effectiveScale = !isLgDesktop
-              ? viewportMetrics.width < 640
-                ? Math.min(0.86, Math.max(0.68, (viewportMetrics.width - 14) / stageSize))
-                : viewportMetrics.width < 768
-                ? 0.98
-                : Math.round(subLgLandscapeScale * 100) / 100
-              : lgFitScale;
-            const wrapperPx = Math.round(stageSize * effectiveScale);
+            const singleStageLayout = computeDynamicSingleStageLayout({
+              viewportWidth: viewportMetrics.width,
+              viewportHeight: viewportMetrics.height,
+              stackBasketsBelow,
+              isLgDesktop,
+              isCompactHeight,
+              isSplitOpen,
+              isAuditing,
+              displayArenaScale: displayMetrics.arenaScale,
+              measuredHeaderHeightPx,
+              measuredSettledDockHeightPx,
+              measuredActiveDockHeightPx,
+              stageBasePx: stageSize
+            });
+            const { effectiveScale, wrapperPx, compactBottomDock } = singleStageLayout;
+            const fissionGeometry = resolveFissionStageGeometry({
+              isAuditing,
+              auditPhase,
+              isSplitOpen,
+              orbitRadius
+            });
 
             return (
               <div
                 key="single-stage"
                 ref={singleStageWrapRef}
                 onDragStart={(e) => e.preventDefault()}
-                className="w-full flex flex-col items-center justify-start min-w-0"
+                className={`w-full flex flex-col items-center min-w-0 ${
+                  stackBasketsBelow ? 'justify-start' : 'flex-1 justify-between'
+                }`}
               >
                 <div
-                  key={`sphere-visual-${currentAudit.ticker}`}
-                  className="animate-select-fade flex items-center justify-center shrink-0"
-                  style={{
-                    width: `${wrapperPx}px`,
-                    height: `${wrapperPx}px`,
-                    overflow: 'clip',
-                    overflowClipMargin: '24px'
-                  }}
+                  className={`w-full flex items-center justify-center min-w-0 ${
+                    stackBasketsBelow ? '' : 'flex-1 py-1.5'
+                  }`}
                 >
+                  <div
+                    key={`sphere-visual-${currentAudit.ticker}`}
+                    className="animate-select-fade flex items-center justify-center shrink-0"
+                    style={{
+                      width: `${wrapperPx}px`,
+                      height: `${wrapperPx}px`,
+                      overflow: 'clip',
+                      overflowClipMargin: isAuditing ? '48px' : '24px'
+                    }}
+                  >
                   <div
                     ref={arenaRef}
                     data-tutorial-id="center-arena"
@@ -6536,7 +6992,9 @@ function ThermodynamicAuditApp() {
                       width: `${stageSize}px`,
                       height: `${stageSize}px`,
                       transformOrigin: 'center center',
-                      transform: effectiveScale !== 1 ? `scale(${effectiveScale})` : undefined
+                      transform: effectiveScale !== 1 ? `scale(${effectiveScale})` : undefined,
+                      willChange:
+                        Number(currentAudit?.totalScore) > 0 || isAuditing ? 'transform' : undefined
                     }}
                   >
               <svg
@@ -6627,7 +7085,6 @@ function ThermodynamicAuditApp() {
 
                     <svg
                       viewBox="0 0 140 140"
-                      shapeRendering="geometricPrecision"
                       className="absolute inset-[-24px] w-[calc(100%+48px)] h-[calc(100%+48px)] pointer-events-none overflow-visible"
                     >
                       <defs>
@@ -6735,110 +7192,218 @@ function ThermodynamicAuditApp() {
                 />
               )}
 
-              {isAuditing && (
-                <svg
-                  width={stageSize}
-                  height={stageSize}
-                  viewBox={`0 0 ${stageSize} ${stageSize}`}
-                  className="absolute inset-0 pointer-events-none z-20"
-                >
-                  <circle
-                    cx={centerCoord}
-                    cy={centerCoord}
-                    r={138}
-                    fill="none"
-                    stroke="rgba(255,255,255,0.08)"
-                    strokeWidth="2.2"
-                  />
-                  <circle
-                    cx={centerCoord}
-                    cy={centerCoord}
-                    r={138}
-                    fill="none"
-                    stroke={accent.primary}
-                    strokeWidth="2.8"
-                    strokeLinecap="round"
-                    strokeDasharray={2 * Math.PI * 138}
-                    strokeDashoffset={2 * Math.PI * 138 * (1 - scanProgressPct / 100)}
-                    transform={`rotate(-90 ${centerCoord} ${centerCoord})`}
-                    style={{ transition: 'stroke-dashoffset 220ms ease, stroke 220ms ease' }}
-                  />
-                  <circle
-                    cx={centerCoord}
-                    cy={centerCoord}
-                    r={129}
-                    fill="none"
-                    stroke={accent.primary}
-                    strokeWidth="1.2"
-                    strokeOpacity="0.25"
-                    strokeDasharray="8 22"
-                    className="spin-ccw"
-                  />
+              {isAuditing && (() => {
+                const isPreGrading = auditPhase === 'GATHERING' || auditPhase === 'FUSING';
+                const orbitRingR = fissionGeometry.orbitalNodeRingRadiusPx;
+                const innerDashR = orbitRingR - 9;
 
-                  {CORE_SCAN_STAGES.map((stg, idx) => {
-                    const rad = (ORBIT_ANGLES_DEG[idx] * Math.PI) / 180;
-                    const nx = centerCoord + Math.cos(rad) * 138;
-                    const ny = centerCoord + Math.sin(rad) * 138;
-                    const isDone = resolvedStepColors[idx] !== undefined;
-                    const isCurrent = idx === scanStepIdx;
-                    const nodeColor =
-                      resolvedStepColors[idx] || (isCurrent ? accent.primary : '#374151');
-
-                    return (
-                      <g key={stg.id}>
+                return (
+                  <svg
+                    width={stageSize}
+                    height={stageSize}
+                    viewBox={`0 0 ${stageSize} ${stageSize}`}
+                    className="absolute inset-0 pointer-events-none z-20"
+                  >
+                    {/* Regular-Fission Dashed Orbit Ring & 12-O'Clock Tether (collapses on FUSING) */}
+                    {isPreGrading && (
+                      <>
                         <circle
-                          cx={nx}
-                          cy={ny}
-                          r={isCurrent ? 11 : 8}
-                          fill="#0B0C0E"
-                          stroke={nodeColor}
-                          strokeWidth={isCurrent ? 2.4 : 1.5}
-                          style={{ transition: 'all 240ms ease' }}
+                          cx={centerCoord}
+                          cy={centerCoord}
+                          r={fissionGeometry.dashedOrbitRadiusPx}
+                          fill="none"
+                          stroke="#49EACB"
+                          strokeOpacity={auditPhase === 'GATHERING' ? 0.16 : 0.06}
+                          strokeDasharray="3 6"
+                          style={{ transition: 'all 460ms cubic-bezier(0.20, 1.22, 0.32, 1)' }}
                         />
-                        <text
-                          x={nx}
-                          y={ny + 3}
-                          textAnchor="middle"
-                          fill={isCurrent || isDone ? nodeColor : '#6B7280'}
-                          fontSize="7.5"
-                          fontFamily="JetBrains Mono, monospace"
-                          fontWeight="700"
+                        <line
+                          x1={centerCoord}
+                          y1={centerCoord}
+                          x2={centerCoord}
+                          y2={centerCoord - fissionGeometry.tetherLengthPx}
+                          stroke="#49EACB"
+                          strokeWidth="1.35"
+                          strokeOpacity={auditPhase === 'GATHERING' ? 0.36 : 0}
+                          style={{
+                            transition:
+                              'x2 460ms cubic-bezier(0.20, 1.22, 0.32, 1), y2 460ms cubic-bezier(0.20, 1.22, 0.32, 1), stroke-opacity 240ms ease'
+                          }}
+                        />
+                      </>
+                    )}
+
+                    <circle
+                      cx={centerCoord}
+                      cy={centerCoord}
+                      r={orbitRingR}
+                      fill="none"
+                      stroke={isPreGrading ? 'rgba(75,85,99,0.24)' : 'rgba(255,255,255,0.08)'}
+                      strokeWidth="2.1"
+                      style={{
+                        transition:
+                          'r 460ms cubic-bezier(0.20, 1.22, 0.32, 1), stroke 240ms ease'
+                      }}
+                    />
+                    {!isPreGrading && (
+                      <circle
+                        cx={centerCoord}
+                        cy={centerCoord}
+                        r={orbitRingR}
+                        fill="none"
+                        stroke={accent.primary}
+                        strokeWidth="2.8"
+                        strokeLinecap="round"
+                        strokeDasharray={2 * Math.PI * orbitRingR}
+                        strokeDashoffset={2 * Math.PI * orbitRingR * (1 - scanProgressPct / 100)}
+                        transform={`rotate(-90 ${centerCoord} ${centerCoord})`}
+                        style={{ transition: 'stroke-dashoffset 220ms ease, stroke 220ms ease' }}
+                      />
+                    )}
+                    <circle
+                      cx={centerCoord}
+                      cy={centerCoord}
+                      r={innerDashR}
+                      fill="none"
+                      stroke={isPreGrading ? '#374151' : accent.primary}
+                      strokeWidth="1.15"
+                      strokeOpacity={isPreGrading ? 0.16 : 0.25}
+                      strokeDasharray="8 22"
+                      className={isPreGrading ? '' : 'spin-ccw'}
+                      style={{ transition: 'r 460ms cubic-bezier(0.20, 1.22, 0.32, 1)' }}
+                    />
+
+                    {CORE_SCAN_STAGES.map((stg, idx) => {
+                      const rad = (ORBIT_ANGLES_DEG[idx] * Math.PI) / 180;
+                      const nx = centerCoord + Math.cos(rad) * orbitRingR;
+                      const ny = centerCoord + Math.sin(rad) * orbitRingR;
+                      const isDone = !isPreGrading && resolvedStepColors[idx] !== undefined;
+                      const isCurrent = !isPreGrading && idx === scanStepIdx;
+                      const nodeColor = isPreGrading
+                        ? '#2A303C'
+                        : resolvedStepColors[idx] || (isCurrent ? accent.primary : '#374151');
+
+                      return (
+                        <g
+                          key={stg.id}
+                          data-testid={`audit-orbital-node-${stg.id}`}
+                          data-lit={isCurrent || isDone ? 'true' : 'false'}
                         >
-                          {stg.id}
-                        </text>
-                      </g>
-                    );
-                  })}
-                </svg>
+                          <circle
+                            cx={nx}
+                            cy={ny}
+                            r={isCurrent ? 11 : isPreGrading ? 7 : 8}
+                            fill="#0B0C0E"
+                            stroke={nodeColor}
+                            strokeWidth={isCurrent ? 2.4 : 1.5}
+                            style={{
+                              transition:
+                                'cx 460ms cubic-bezier(0.20, 1.22, 0.32, 1), cy 460ms cubic-bezier(0.20, 1.22, 0.32, 1), stroke 240ms ease, r 240ms ease'
+                            }}
+                          />
+                          <text
+                            x={nx}
+                            y={ny + 2.8}
+                            textAnchor="middle"
+                            fill={isPreGrading ? '#4B5563' : isCurrent || isDone ? nodeColor : '#6B7280'}
+                            fontSize={isPreGrading ? '7' : '7.5'}
+                            fontFamily="JetBrains Mono, monospace"
+                            fontWeight="700"
+                            style={{
+                              transition:
+                                'x 460ms cubic-bezier(0.20, 1.22, 0.32, 1), y 460ms cubic-bezier(0.20, 1.22, 0.32, 1), fill 240ms ease'
+                            }}
+                          >
+                            {stg.id}
+                          </text>
+                        </g>
+                      );
+                    })}
+                  </svg>
+                );
+              })()}
+
+              {/* Upper Radial Fission Pre-Bubble (Matches Regular Satellite Size & Collapses via .spring-orbit) */}
+              {isAuditing && (auditPhase === 'GATHERING' || auditPhase === 'FUSING') && (
+                <div
+                  data-testid="radial-fission-prebubble"
+                  data-phase={auditPhase}
+                  aria-live="polite"
+                  className="spring-orbit pointer-events-none absolute z-[28] rounded-full bg-[#0E1117] border border-white/20 flex flex-col items-center justify-center text-center px-1.5 select-none"
+                  style={{
+                    width: `${FISSION_PREBUBBLE_SIZE_PX}px`,
+                    height: `${FISSION_PREBUBBLE_SIZE_PX}px`,
+                    left: `${centerCoord - FISSION_PREBUBBLE_SIZE_PX / 2}px`,
+                    top: `${centerCoord - FISSION_PREBUBBLE_SIZE_PX / 2}px`,
+                    transform: `translate(0px, ${fissionGeometry.prebubbleOffsetY}px) scale(${fissionGeometry.prebubbleScale})`,
+                    opacity: fissionGeometry.prebubbleOpacity,
+                    boxShadow:
+                      '0 10px 26px rgba(0,0,0,0.85), 0 0 22px rgba(73, 234, 203, 0.22), inset 0 0 14px rgba(250, 204, 21, 0.08)'
+                  }}
+                >
+                  <AuditChaosWaveRings
+                    active={true}
+                    progressPct={0}
+                    projectedGrade="A+"
+                    projectedTotal={6.0}
+                    canvasSize={144}
+                    sphereRadius={FISSION_PREBUBBLE_SIZE_PX / 2}
+                    strokeScale={0.82}
+                    testId="fission-prebubble-chaos-waves"
+                  />
+
+                  <div className="relative z-10 flex flex-col items-center justify-center gap-0.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#49EACB] animate-ping mb-0.5" />
+                    <span className="font-mono text-[8px] leading-[1.2] font-bold uppercase tracking-wider text-neutral-100">
+                      {'Gathering & '}
+                      <br />
+                      {'Organizing '}
+                      <br />
+                      {'Information'}
+                    </span>
+                  </div>
+                </div>
               )}
 
               <AuditChaosWaveRings
-                active={isAuditing}
+                active={fissionGeometry.mainChaosWavesActive}
                 progressPct={scanProgressPct}
                 projectedGrade={runningAuditState?.projectedGrade || 'A+'}
                 projectedTotal={runningAuditState?.projectedTotal ?? null}
               />
 
-              {/* Central Grade Nucleus Sphere */}
+              {/* Central Grade Nucleus Sphere (150px expanded-orbit size during GATHERING -> 236px on collapse) */}
               <button
                 type="button"
+                data-testid="central-nucleus-sphere"
+                data-audit-phase={isAuditing ? auditPhase : 'IDLE'}
                 onMouseEnter={() => setIsArenaHovered(true)}
                 onClick={() => {
                   if (!isAuditing && hasActiveAudit && activeKey) togglePinTicker(activeKey);
                 }}
                 aria-label="Toggle Pin 6-Invariant Orbital Breakdown"
                 className={`spring-orbit absolute inset-0 m-auto z-[25] rounded-full flex flex-col items-center justify-center text-center cursor-pointer focus:outline-none ${
-                  isAuditing ? 'bg-[#121418] overflow-hidden' : 'bg-transparent overflow-visible'
+                  isAuditing
+                    ? auditPhase === 'GATHERING'
+                      ? 'bg-[#111318] overflow-hidden grayscale'
+                      : 'bg-[#121418] overflow-hidden'
+                    : 'bg-transparent overflow-visible'
                 }`}
                 style={{
-                  width: isAuditing ? '236px' : isSplitOpen ? '150px' : '212px',
-                  height: isAuditing ? '236px' : isSplitOpen ? '150px' : '212px',
-                  border: isAuditing ? `2px solid ${accent.primary}` : 'none',
+                  width: `${fissionGeometry.nucleusSizePx}px`,
+                  height: `${fissionGeometry.nucleusSizePx}px`,
+                  border: isAuditing
+                    ? auditPhase === 'GATHERING'
+                      ? '1.75px solid #374151'
+                      : `2px solid ${accent.primary}`
+                    : 'none',
                   boxShadow: isAuditing
-                    ? `0 18px 50px rgba(0,0,0,0.82), 0 0 48px ${accent.glow}, inset 0 0 32px ${accent.softBg}`
+                    ? auditPhase === 'GATHERING'
+                      ? '0 14px 32px rgba(0,0,0,0.82), inset 0 0 20px rgba(0,0,0,0.65)'
+                      : `0 18px 50px rgba(0,0,0,0.82), 0 0 48px ${accent.glow}, inset 0 0 32px ${accent.softBg}`
                     : 'none',
                   transition:
-                    'width 420ms cubic-bezier(0.20, 1.22, 0.32, 1), height 420ms cubic-bezier(0.20, 1.22, 0.32, 1), border-color 260ms ease, box-shadow 260ms ease'
+                    'width 460ms cubic-bezier(0.20, 1.22, 0.32, 1), height 460ms cubic-bezier(0.20, 1.22, 0.32, 1), border-color 280ms ease, box-shadow 280ms ease'
                 }}
               >
                 {!isAuditing && (
@@ -6851,7 +7416,6 @@ function ThermodynamicAuditApp() {
                     />
                     <svg
                       viewBox="0 0 280 280"
-                      shapeRendering="geometricPrecision"
                       className="absolute inset-[-34px] w-[calc(100%+68px)] h-[calc(100%+68px)] pointer-events-none overflow-visible"
                     >
                       <defs>
@@ -6908,83 +7472,111 @@ function ThermodynamicAuditApp() {
                 )}
 
                 {isAuditing ? (
-                  <div className="w-full h-full px-5 py-4 flex flex-col items-center justify-between relative">
-                    <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-widest text-neutral-300">
-                      <span
-                        className="w-2 h-2 rounded-full animate-ping"
-                        style={{ backgroundColor: accent.primary }}
-                      />
-                      <span>AUDIT // ${scanTargetTicker}</span>
-                    </div>
-
-                    <div className="my-0.5">
-                      <div
-                        className="font-mono text-xs font-bold tracking-wider uppercase transition-colors duration-200"
-                        style={{ color: accent.primary }}
-                      >
-                        INV {activeScanStage.id} // {activeScanStage.shortName}
-                      </div>
-                      <div className="font-mono text-[9.5px] text-neutral-400 truncate max-w-[185px]">
-                        {activeScanStage.title}
-                      </div>
-                    </div>
-
+                  auditPhase !== 'GRADING' ? (
                     <div
-                      className="w-full rounded-xl bg-[#07080A]/90 px-2.5 py-2 text-left font-mono text-[9.5px] leading-[1.45] space-y-0.5 shadow-inner"
-                      style={{ border: `1px solid ${accent.primary}44` }}
+                      data-testid="dormant-nucleus-content"
+                      className="w-full h-full px-3 py-3 flex flex-col items-center justify-center gap-1.5 relative"
                     >
-                      {[0, 1, 2, 3].map((lineOffset) => {
-                        const lineIdx =
-                          (scanCodeTick + lineOffset) % activeScanStage.codeLines.length;
-                        const codeLine = activeScanStage.codeLines[lineIdx];
-                        const isActiveLine = lineOffset === 3;
-                        return (
-                          <div
-                            key={lineOffset}
-                            className="truncate transition-colors duration-150"
-                            style={{
-                              color: isActiveLine ? accent.primary : '#9CA3AF',
-                              fontWeight: isActiveLine ? 700 : 400
-                            }}
-                          >
-                            <span className="opacity-50 mr-1">&gt;</span>
-                            {codeLine}
-                          </div>
-                        );
-                      })}
-                    </div>
-
-                    <div className="w-full px-3 space-y-1">
-                      <div className="w-full h-1.5 rounded-full bg-white/[0.08] overflow-hidden">
-                        <div
-                          className="h-full rounded-full transition-all duration-200"
-                          style={{
-                            width: `${scanProgressPct}%`,
-                            backgroundColor: accent.primary,
-                            boxShadow: `0 0 8px ${accent.primary}`
-                          }}
-                        />
+                      <div className="font-mono text-[9.5px] uppercase tracking-[0.16em] text-neutral-500 font-semibold">
+                        ${scanTargetTicker}
                       </div>
-                      <div className="flex items-center justify-center gap-1.5">
-                        {CORE_SCAN_STAGES.map((stg, idx) => {
-                          const dotColor =
-                            resolvedStepColors[idx] ||
-                            (idx === scanStepIdx ? accent.primary : 'rgba(255,255,255,0.14)');
+
+                      <div className="font-display text-3xl font-bold leading-none text-neutral-600 select-none">
+                        --
+                      </div>
+
+                      <div className="font-mono text-[8.5px] uppercase tracking-wider text-neutral-500 leading-tight">
+                        {auditPhase === 'FUSING' ? 'Receiving Fission' : 'Dormant Nucleus'}
+                      </div>
+
+                      <div className="flex items-center justify-center gap-1 mt-0.5">
+                        {CORE_SCAN_STAGES.map((stg) => (
+                          <span
+                            key={stg.id}
+                            className="h-1.5 w-1.5 rounded-full bg-[#272B33]"
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="w-full h-full px-5 py-4 flex flex-col items-center justify-between relative">
+                      <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-widest text-neutral-300">
+                        <span
+                          className="w-2 h-2 rounded-full animate-ping"
+                          style={{ backgroundColor: accent.primary }}
+                        />
+                        <span>AUDIT // ${scanTargetTicker}</span>
+                      </div>
+
+                      <div className="my-0.5">
+                        <div
+                          className="font-mono text-xs font-bold tracking-wider uppercase transition-colors duration-200"
+                          style={{ color: accent.primary }}
+                        >
+                          INV {activeScanStage.id} // {activeScanStage.shortName}
+                        </div>
+                        <div className="font-mono text-[9.5px] text-neutral-400 truncate max-w-[185px]">
+                          {activeScanStage.title}
+                        </div>
+                      </div>
+
+                      <div
+                        className="w-full rounded-xl bg-[#07080A]/90 px-2.5 py-2 text-left font-mono text-[9.5px] leading-[1.45] space-y-0.5 shadow-inner"
+                        style={{ border: `1px solid ${accent.primary}44` }}
+                      >
+                        {[0, 1, 2, 3].map((lineOffset) => {
+                          const lineIdx =
+                            (scanCodeTick + lineOffset) % activeScanStage.codeLines.length;
+                          const codeLine = activeScanStage.codeLines[lineIdx];
+                          const isActiveLine = lineOffset === 3;
                           return (
-                            <span
-                              key={stg.id}
-                              className="h-1.5 rounded-full transition-all duration-200"
+                            <div
+                              key={lineOffset}
+                              className="truncate transition-colors duration-150"
                               style={{
-                                width: idx === scanStepIdx ? '14px' : '6px',
-                                backgroundColor: dotColor,
-                                boxShadow: idx === scanStepIdx ? `0 0 8px ${dotColor}` : 'none'
+                                color: isActiveLine ? accent.primary : '#9CA3AF',
+                                fontWeight: isActiveLine ? 700 : 400
                               }}
-                            />
+                            >
+                              <span className="opacity-50 mr-1">&gt;</span>
+                              {codeLine}
+                            </div>
                           );
                         })}
                       </div>
+
+                      <div className="w-full px-3 space-y-1">
+                        <div className="w-full h-1.5 rounded-full bg-white/[0.08] overflow-hidden">
+                          <div
+                            className="h-full rounded-full transition-all duration-200"
+                            style={{
+                              width: `${scanProgressPct}%`,
+                              backgroundColor: accent.primary,
+                              boxShadow: `0 0 8px ${accent.primary}`
+                            }}
+                          />
+                        </div>
+                        <div className="flex items-center justify-center gap-1.5">
+                          {CORE_SCAN_STAGES.map((stg, idx) => {
+                            const dotColor =
+                              resolvedStepColors[idx] ||
+                              (idx === scanStepIdx ? accent.primary : 'rgba(255,255,255,0.14)');
+                            return (
+                              <span
+                                key={stg.id}
+                                className="h-1.5 rounded-full transition-all duration-200"
+                                style={{
+                                  width: idx === scanStepIdx ? '14px' : '6px',
+                                  backgroundColor: dotColor,
+                                  boxShadow: idx === scanStepIdx ? `0 0 8px ${dotColor}` : 'none'
+                                }}
+                              />
+                            );
+                          })}
+                        </div>
+                      </div>
                     </div>
-                  </div>
+                  )
                 ) : (
                   <div
                     key={`nucleus-${currentAudit.ticker}`}
@@ -7028,32 +7620,28 @@ function ThermodynamicAuditApp() {
                   </div>
                 )}
               </button>
-            </div>
+                </div>
+              </div>
             </div>
 
-            {/* DOCKED PROGRESS TOAST (DURING AUDIT) & QUICK-SCAN HOVER CARD */}
+            {/* DYNAMIC BOTTOM DOCK: ANCHORED ABOVE FOOTER TO GIVE CENTER BUBBLE MAXIMUM ROOM */}
             <div
-              style={{ overflowAnchor: 'none' }}
-              className={`w-full max-w-3xl flex flex-col items-center ${
-                isAuditing
-                  ? isCompactHeight
-                    ? 'min-h-0 mt-2.5 justify-start'
-                    : 'min-h-[184px] mt-3 sm:mt-5 justify-start'
-                  : activeHoveredInvariant
-                  ? isCompactHeight
-                    ? 'min-h-0 mt-1.5 justify-start'
-                    : 'min-h-[156px] mt-1.5 justify-start pt-0.5'
-                  : stackBasketsBelow
-                  ? 'min-h-0 mt-1 justify-start'
-                  : isCompactHeight
-                  ? 'min-h-0 mt-1 justify-start'
-                  : 'min-h-[108px] mt-0.5 justify-start'
+              ref={bottomDockMeasureRef}
+              style={{
+                overflowAnchor: 'none',
+                transform:
+                  !stackBasketsBelow && isSplitOpen && !activeHoveredInvariant
+                    ? 'translateY(3px)'
+                    : 'translateY(0px)'
+              }}
+              className={`w-full max-w-3xl flex flex-col items-center shrink-0 transition-transform duration-300 ease-out ${
+                stackBasketsBelow ? 'mt-2 justify-start' : 'mt-auto pt-1 justify-end'
               }`}
             >
               {isAuditing ? (
                 <div
                   data-testid="audit-progress-toast"
-                  className="animate-card-fade w-full flex flex-col items-center space-y-2.5"
+                  className="animate-card-fade w-full flex flex-col items-center space-y-1.5"
                 >
                   {auditStatusMsg && (
                     <div
@@ -7081,14 +7669,31 @@ function ThermodynamicAuditApp() {
                   )}
 
                   <div className="text-center space-y-1 font-mono text-xs text-neutral-400">
-                    <div>
-                      Executing deterministic 6-invariant scan on{' '}
-                      <span className="font-bold text-white">${scanTargetTicker}</span>...
-                    </div>
-                    <div className="text-[11px] text-neutral-500">
-                      Stage {activeScanStage.id}/06 — {activeScanStage.title}
-                    </div>
-                    {runningAuditState &&
+                    {auditPhase !== 'GRADING' ? (
+                      <>
+                        <div>
+                          Gathering &amp; organizing primary evidence for{' '}
+                          <span className="font-bold text-white">${scanTargetTicker}</span>...
+                        </div>
+                        <div className="text-[11px] text-neutral-500">
+                          {auditPhase === 'FUSING'
+                            ? 'Injecting radial fission chaos energy into nucleus...'
+                            : 'Pre-Stage — Radial Fission Information Synthesis (6 Invariants Queued)'}
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div>
+                          Executing deterministic 6-invariant scan on{' '}
+                          <span className="font-bold text-white">${scanTargetTicker}</span>...
+                        </div>
+                        <div className="text-[11px] text-neutral-500">
+                          Stage {activeScanStage.id}/06 — {activeScanStage.title}
+                        </div>
+                      </>
+                    )}
+                    {auditPhase === 'GRADING' &&
+                      runningAuditState &&
                       runningAuditState.auditedCount > 0 &&
                       runningAuditState.projectedTotal !== null && (
                         <div
@@ -7183,54 +7788,23 @@ function ThermodynamicAuditApp() {
               ) : (
                 <div
                   data-testid="stage-bottom-controls"
-                  style={{
-                    marginTop: `${
-                      stackBasketsBelow
-                        ? isSplitOpen
-                          ? 10
-                          : 6
-                        : Math.min(
-                            isSplitOpen
-                              ? Math.max(10, displayMetrics.bottomControlsOffsetPx)
-                              : displayMetrics.bottomControlsOffsetPx,
-                            Math.max(8, viewportMetrics.height - wrapperPx - 420)
-                          )
-                    }px`
-                  }}
-                  className="text-center space-y-2 pt-0.5"
+                  className={`text-center transition-all duration-300 ${
+                    compactBottomDock ? 'space-y-1.5' : 'space-y-2'
+                  }`}
                 >
                   <ProvenanceBadgesStrip
                     audit={currentAudit}
                     isSandbox={sandboxTickerSet.has(currentAudit.ticker)}
+                    compact={compactBottomDock}
+                    showFreshIntel={true}
+                    accent={accent}
                   />
-                  {currentAudit.lastFreshAuditAt && (
-                    <div className="flex justify-center">
-                      <span
-                        className="color-glide px-3 py-0.5 rounded-full font-mono text-[10px] inline-flex items-center gap-1.5"
-                        style={{
-                          backgroundColor: accent.secondarySoftBg,
-                          color: accent.secondary,
-                          border: `1px solid ${accent.secondaryBorder}`
-                        }}
-                      >
-                        <span>Fresh Intel • {currentAudit.lastFreshAuditAt}</span>
-                        {currentAudit.scoreDelta !== null &&
-                          currentAudit.scoreDelta !== undefined && (
-                            <span className="opacity-85">
-                              (
-                              {currentAudit.scoreDelta === 0
-                                ? 'Δ 0.0'
-                                : currentAudit.scoreDelta > 0
-                                ? `+${formatScore(currentAudit.scoreDelta)}`
-                                : formatScore(currentAudit.scoreDelta)}
-                              )
-                            </span>
-                          )}
-                      </span>
-                    </div>
-                  )}
 
-                  <p className="font-mono text-xs text-neutral-400 transition-opacity duration-300">
+                  <p
+                    className={`font-mono ${
+                      compactBottomDock ? 'text-[11px]' : 'text-xs'
+                    } text-neutral-400 transition-opacity duration-300`}
+                  >
                     {isPinned
                       ? `Pinned $${currentAudit.ticker} (1/4) — click up to 3 more bubbles in Passed or Failed to compare automatically`
                       : isSplitOpen
@@ -7240,8 +7814,7 @@ function ThermodynamicAuditApp() {
 
                   <div
                     data-testid="stage-bottom-buttons"
-                    style={{ marginTop: `${displayMetrics.buttonRowGapPx}px` }}
-                    className="flex flex-wrap items-center justify-center gap-2"
+                    className="flex flex-wrap items-center justify-center gap-2 pt-0.5"
                   >
                     <button
                       type="button"
@@ -7374,7 +7947,7 @@ function ThermodynamicAuditApp() {
         data-testid="landauer-footer"
         className={`${
           !stackBasketsBelow
-            ? `relative md:fixed md:bottom-0 md:inset-x-0 md:bg-[#0B0C0E]/90 md:backdrop-blur-md pt-3.5 pb-36 md:pt-0 md:pb-0 ${
+            ? `relative md:fixed md:bottom-0 md:inset-x-0 md:bg-[#0B0C0E]/[0.96] pt-3.5 pb-36 md:pt-0 md:pb-0 ${
                 isCompactHeight ? 'md:h-12' : 'md:h-14'
               } md:flex md:items-center md:justify-center`
             : 'relative pt-3.5 pb-36'
@@ -7497,7 +8070,7 @@ function ThermodynamicAuditApp() {
           <div className="flex flex-col items-center gap-1 text-center text-[10px] leading-relaxed text-neutral-500 px-1 pt-0.5">
             <span>Landauer’s Principle: ΔQ ≥ kB·T·ln2 • E = 0 Forces Terminal Grade F</span>
             <span>
-              Carrier Subordination Law: M_overlay &lt; M_L1 ≤ 1.0 • {sortedTickers.length} Assets Audited
+              Carrier Subordination Curve: M_overlay ≤ η(G_L1)·M_L1 &lt; M_L1 • {sortedTickers.length} Assets Audited
             </span>
           </div>
         </div>
@@ -7510,7 +8083,7 @@ function ThermodynamicAuditApp() {
               •
             </span>
             <span>
-              Carrier Subordination Law: M_overlay &lt; M_L1 ≤ 1.0 • {sortedTickers.length} Assets Audited
+              Carrier Subordination Curve: M_overlay ≤ η(G_L1)·M_L1 &lt; M_L1 • {sortedTickers.length} Assets Audited
             </span>
           </div>
         </div>
@@ -7529,7 +8102,7 @@ function ThermodynamicAuditApp() {
             : 'bottom-[max(0.875rem,calc(env(safe-area-inset-bottom,0px)+0.5rem))] sm:bottom-4'
         } ${
           !stackBasketsBelow ? (isCompactHeight ? 'md:bottom-[6px]' : 'md:bottom-[10px]') : ''
-        } left-3 sm:left-4 xl:left-6 z-40 h-9 px-3.5 rounded-full bg-[#121418]/[0.92] backdrop-blur-md hover:bg-[#191D24] border border-white/12 font-mono text-[11px] font-medium leading-none text-neutral-200 hover:text-white flex items-center justify-center gap-1.5 shadow-[0_10px_28px_rgba(0,0,0,0.65)] transition-[opacity,transform,background-color,border-color,color,box-shadow] duration-200 ease-out will-change-[opacity,transform] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#49EACB] ${
+        } left-3 sm:left-4 xl:left-6 z-40 h-9 px-3.5 rounded-full bg-[#121418]/[0.96] hover:bg-[#191D24] border border-white/12 font-mono text-[11px] font-medium leading-none text-neutral-200 hover:text-white flex items-center justify-center gap-1.5 shadow-[0_10px_28px_rgba(0,0,0,0.65)] transition-[opacity,transform,background-color,border-color,color,box-shadow] duration-200 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#49EACB] ${
           showFloatingCornerControls
             ? 'opacity-100 translate-y-0 pointer-events-auto'
             : 'opacity-0 translate-y-1.5 pointer-events-none'
@@ -7552,7 +8125,7 @@ function ThermodynamicAuditApp() {
             : 'bottom-[max(0.875rem,calc(env(safe-area-inset-bottom,0px)+0.5rem))] sm:bottom-4'
         } ${
           !stackBasketsBelow ? (isCompactHeight ? 'md:bottom-[6px]' : 'md:bottom-[10px]') : ''
-        } right-3 sm:right-4 xl:right-6 z-40 h-9 px-3.5 rounded-full bg-[#121418]/[0.92] backdrop-blur-md hover:bg-[#191D24] border font-mono text-[11px] font-medium leading-none text-neutral-200 hover:text-white flex items-center justify-center gap-1.5 shadow-[0_10px_28px_rgba(0,0,0,0.65)] transition-[opacity,transform,background-color,border-color,color,box-shadow] duration-200 ease-out will-change-[opacity,transform] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#49EACB] ${
+        } right-3 sm:right-4 xl:right-6 z-40 h-9 px-3.5 rounded-full bg-[#121418]/[0.96] hover:bg-[#191D24] border font-mono text-[11px] font-medium leading-none text-neutral-200 hover:text-white flex items-center justify-center gap-1.5 shadow-[0_10px_28px_rgba(0,0,0,0.65)] transition-[opacity,transform,background-color,border-color,color,box-shadow] duration-200 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#49EACB] ${
           showFloatingCornerControls
             ? 'opacity-100 translate-y-0 pointer-events-auto'
             : 'opacity-0 translate-y-1.5 pointer-events-none'
@@ -8150,13 +8723,14 @@ function ThermodynamicAuditApp() {
                               <textarea
                                 id={`inv-input-${invKey}`}
                                 rows={2}
+                                maxLength={MAX_CHALLENGE_INPUT_CHARS}
                                 value={draftVal}
                                 disabled={Boolean(singleInvBusy)}
                                 onChange={(e) => {
                                   if (singleInvNotice) setSingleInvNotice(null);
                                   setInvPromptInputs((prev) => ({
                                     ...prev,
-                                    [invKey]: e.target.value
+                                    [invKey]: e.target.value.slice(0, MAX_CHALLENGE_INPUT_CHARS)
                                   }));
                                 }}
                                 placeholder={`Paste new evidence, GitHub PRs/commits, or counter-arguments to challenge $${currentAudit.ticker}'s ${activeModalInvariant.shortName} score — or ask a question for a deeper breakdown...`}
@@ -9007,6 +9581,36 @@ function ThermodynamicAuditApp() {
                   <span className="font-mono text-[#EF4444] font-bold">F (0.00 / 6.00)</span> while
                   retaining forensic operational telemetry below each row.
                 </div>
+                <div className="pt-2 border-t border-white/[0.06] text-[11.5px] leading-relaxed text-neutral-300">
+                  <span className="font-mono font-bold text-[#49EACB] mr-1.5">
+                    [CURVE-BASED CARRIER SUBORDINATION &amp; KASPA ARCHIVAL SNAPSHOT LAW — M_overlay
+                    &le; &eta;(G_L1)&middot;M_L1]:
+                  </span>
+                  Sovereign Layer-2 protocols (<span className="font-mono text-white">01 &gt; 0</span>
+                  , zero premine, zero dev tax) are never hit with a flat non-L1 penalty—their
+                  per-invariant ceiling scales monotonically with the grade of their base Layer-1
+                  carrier (
+                  <span className="font-mono text-[#49EACB]">
+                    KAS A+ &eta;=0.98 &rarr; up to 5.88 A+
+                  </span>{' '}
+                  &bull;{' '}
+                  <span className="font-mono text-[#4ADE80]">
+                    BTC B+ &eta;=0.80 &rarr; up to 3.52 C+
+                  </span>{' '}
+                  &bull;{' '}
+                  <span className="font-mono text-[#22C55E]">
+                    LTC B &eta;=0.78 &rarr; up to 3.23 C
+                  </span>{' '}
+                  &bull;{' '}
+                  <span className="font-mono text-[#EF4444]">
+                    ETH/SOL F &eta;=0.00 &rarr; 0.00 F
+                  </span>
+                  ), while zero-marginal-joule AuxPoW chains and interactive payment channels remain
+                  strictly bounded by sub-class physics. On 10+ BPS Kaspa and Kaspa L2s, historical
+                  archival block retention is optional by design: bootstrapping nodes via a
+                  PoW-anchored archival/pruning-point state snapshot prior to DAG sync is
+                  cryptographically verified and never reduces scores.
+                </div>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
@@ -9237,6 +9841,92 @@ function ThermodynamicAuditApp() {
                 </div>
               )}
 
+              {/* Signed-In Member Builder Sandbox PDF Whitepaper Audit Panel */}
+              <WhitepaperAuditPanel
+                isAuthenticated={Boolean(archiveUser)}
+                userEmail={archiveUser?.email || null}
+                isAdminSession={isAdminSession}
+                authBusy={authBusy}
+                isAuditing={isAuditing}
+                strictCreditLock={strictCreditLock}
+                dailyQuotaRemaining={dailyQuota.remaining}
+                dailyQuotaUnlimited={Boolean(dailyQuota.unlimited)}
+                onSignIn={handleGoogleArchiveAuth}
+                onLaunchWhitepaperAudit={({ query: wpQuery, whitepaperPdf }) => {
+                  setIsArchiveModalOpen(false);
+                  void performLiveGroundedAudit(wpQuery, null, timelineYear, whitepaperPdf, true);
+                }}
+              />
+
+              {sandboxDirectoryTickers.length > 0 && (
+                <div
+                  data-testid="archive-builder-sandbox-directory"
+                  className="p-4 rounded-2xl bg-[#0B0C0E] border border-amber-400/30 space-y-2.5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="font-mono text-[10.5px] uppercase tracking-widest text-amber-300 font-bold flex items-center gap-1.5">
+                      <FlaskConical className="w-3.5 h-3.5 shrink-0" />
+                      <span>
+                        Builder Sandbox — Pre-Release Whitepapers &amp; Local Previews (
+                        {sandboxDirectoryTickers.length})
+                      </span>
+                    </div>
+                    <span className="font-mono text-[10px] text-neutral-400">
+                      Local browser sandbox • Excluded from public vault &amp; Live Gains
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
+                    {sandboxDirectoryTickers.map((tk) => {
+                      const item = audits[tk];
+                      if (!item) return null;
+                      const itemAcc = getGradeAccent(item.grade);
+                      return (
+                        <div
+                          key={tk}
+                          className="p-2.5 rounded-xl bg-[#121418] hover:bg-[#191D26] border border-amber-400/25 transition flex items-start justify-between gap-1.5"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsArchiveModalOpen(false);
+                              void performArchivePullAudit(tk);
+                            }}
+                            className="flex-1 min-w-0 text-left flex flex-col justify-between gap-1"
+                          >
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="font-mono text-xs font-bold text-white truncate">
+                                ${item.ticker}
+                              </span>
+                              <span
+                                className="font-mono text-xs font-bold shrink-0"
+                                style={{ color: itemAcc.primary }}
+                              >
+                                {item.grade} ({formatScore(item.totalScore)})
+                              </span>
+                            </div>
+                            <div className="font-mono text-[9.5px] text-amber-300/85 truncate">
+                              {item.whitepaperSource
+                                ? `PDF Sim • ${item.whitepaperSource.fileName}`
+                                : 'Sandbox • Local Only'}
+                            </div>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteLocalSandboxAudit(tk)}
+                            title={`Remove $${item.ticker} from local Builder Sandbox`}
+                            aria-label={`Remove $${item.ticker} from Builder Sandbox`}
+                            className="shrink-0 p-1 rounded-lg text-neutral-500 hover:text-red-400 hover:bg-red-500/10 transition"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               {/* Verified Admin Vault Moderation Controls */}
               {isAdminSession && (
                 <div
@@ -9434,7 +10124,9 @@ function ThermodynamicAuditApp() {
                             </span>
                           </div>
                           <div className="font-mono text-[9.5px] text-neutral-500 truncate">
-                            {isSandboxItem
+                            {item.whitepaperSource
+                              ? `PDF Whitepaper • ${item.whitepaperSource.fileName}`
+                              : isSandboxItem
                               ? 'Sandbox • Local Only'
                               : isCustomOrUpdated
                               ? `Live AI • ${item.archivedAtLabel || item.lastFreshAuditAt || 'Vault'}`
@@ -9502,7 +10194,9 @@ function ThermodynamicAuditApp() {
                                 </span>
                               </div>
                               <div className="font-mono text-[9.5px] text-indigo-300/80 truncate">
-                                Ecosystem / Overlays
+                                {item.whitepaperSource
+                                  ? `PDF Whitepaper • ${item.whitepaperSource.fileName}`
+                                  : 'Ecosystem / Overlays'}
                               </div>
                             </button>
                             {isAdminSession && isCustomOrUpdated && !isSandboxItem && (
@@ -9540,8 +10234,8 @@ function ThermodynamicAuditApp() {
         <Suspense fallback={null}>
           <ThermodynamicGainsModal
             onClose={() => setIsGainsModalOpen(false)}
-            auditsMap={displayAudits}
-            fullAuditsMap={audits}
+            auditsMap={nonSandboxDisplayAudits}
+            fullAuditsMap={nonSandboxAudits}
             timelineYear={timelineYear}
             onChangeTimelineYear={(nextYr) => {
               setSelectedEpochIdx(null);

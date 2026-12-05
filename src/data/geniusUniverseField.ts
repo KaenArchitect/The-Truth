@@ -46,7 +46,14 @@ export interface UniverseStar {
   size: number;
   baseAlpha: number;
   twinklePhase: number;
+  twinkleCos: number;
+  twinkleSin: number;
+  angularVel: number;
+  tailBase: number;
   tone: 'primary' | 'secondary' | 'neutral';
+  toneIndex: 0 | 1 | 2;
+  gradeSpectrumIndex: number;
+  paletteSlot: number;
   gradeColorRgb: string;
   gradeColorTuple: [number, number, number];
   gradeColorHex: string;
@@ -64,6 +71,51 @@ export interface ProjectedStar {
   angleRad: number;
   tailLength: number;
 }
+
+export interface FastProjectedStar {
+  x: number;
+  y: number;
+  size: number;
+  alpha: number;
+  tailX0: number;
+  tailY0: number;
+  hasTail: boolean;
+}
+
+export interface EquationSpritePose {
+  x: number;
+  y: number;
+  rotRad: number;
+  alpha: number;
+}
+
+export const SPIRAL_ARM_COUNT = 3;
+export const SPIRAL_ARM_STEPS = 36;
+
+export interface SpiralArmBaseLut {
+  arms: number;
+  steps: number;
+  ux: Float32Array;
+  uy: Float32Array;
+}
+
+export const SPIRAL_ARM_BASE_LUT: SpiralArmBaseLut = (() => {
+  const stride = SPIRAL_ARM_STEPS + 1;
+  const ux = new Float32Array(SPIRAL_ARM_COUNT * stride);
+  const uy = new Float32Array(SPIRAL_ARM_COUNT * stride);
+  for (let arm = 0; arm < SPIRAL_ARM_COUNT; arm++) {
+    const armOffset = (arm * Math.PI * 2) / SPIRAL_ARM_COUNT;
+    for (let step = 0; step <= SPIRAL_ARM_STEPS; step++) {
+      const frac = step / SPIRAL_ARM_STEPS;
+      const ang = armOffset + frac * 4.8;
+      const radNorm = 0.04 + frac * 0.48;
+      const idx = arm * stride + step;
+      ux[idx] = Math.cos(ang) * radNorm;
+      uy[idx] = Math.sin(ang) * radNorm;
+    }
+  }
+  return { arms: SPIRAL_ARM_COUNT, steps: SPIRAL_ARM_STEPS, ux, uy };
+})();
 
 export interface UniverseTelemetryInput {
   hasActiveAudit: boolean;
@@ -476,6 +528,37 @@ export const PHYSICS_EQUATION_SPRITES: PhysicsEquationSprite[] = [
   }
 ];
 
+const DEG_TO_RAD = Math.PI / 180;
+
+export function evaluatePhysicsEquationPose(
+  sprite: PhysicsEquationSprite,
+  equationClockSec: number,
+  width: number,
+  height: number,
+  isZeroMotion: boolean,
+  nebulaIntensity: number
+): EquationSpritePose {
+  const baseX = (sprite.xPct / 100) * width;
+  const baseY = (sprite.yPct / 100) * height;
+  if (isZeroMotion) {
+    return {
+      x: baseX,
+      y: baseY,
+      rotRad: 0,
+      alpha: 0.14
+    };
+  }
+  const period = Math.max(8, sprite.durationSec);
+  const phase = ((equationClockSec - sprite.delaySec) / period) * Math.PI * 2;
+  const wave = 0.5 - 0.5 * Math.cos(phase);
+  return {
+    x: baseX + sprite.driftX * wave,
+    y: baseY + sprite.driftY * wave,
+    rotRad: sprite.rotDeg * DEG_TO_RAD * wave,
+    alpha: Math.max(0.11, Math.min(0.28, sprite.opacity * (0.68 + nebulaIntensity * 0.34)))
+  };
+}
+
 function mulberry32(seed: number): () => number {
   let state = seed >>> 0;
   return () => {
@@ -508,10 +591,22 @@ export function createUniverseStars(count = 360, seed = 20261115): UniverseStar[
       ? 0.22 + rng() * 0.34
       : Math.min(0.9, 0.3 + (1 - radiusNorm * 0.55) * 0.54);
     const twinklePhase = rng() * Math.PI * 2;
+    const twinkleCos = Math.cos(twinklePhase);
+    const twinkleSin = Math.sin(twinklePhase);
+    const angularVel = isDeepField
+      ? 0.015
+      : 0.115 / (0.24 + Math.pow(radiusNorm, 0.85));
+    const tailBase = isDeepField ? 0 : 1.5 + (1 - radiusNorm) * 7.5;
+
     const tonePick = rng();
     const tone: UniverseStar['tone'] =
       tonePick < 0.42 ? 'primary' : tonePick < 0.72 ? 'neutral' : 'secondary';
-    const gradeSpec = GRADE_STAR_SPECTRUM[i % GRADE_STAR_SPECTRUM.length];
+    const toneIndex: 0 | 1 | 2 = tone === 'primary' ? 0 : tone === 'secondary' ? 1 : 2;
+    const rawGradeIdx = i % GRADE_STAR_SPECTRUM.length;
+    const gradeSpec = GRADE_STAR_SPECTRUM[rawGradeIdx];
+    const isDeepNeutralOverride = isDeepField && i % 10 === 0;
+    const gradeSpectrumIndex = isDeepNeutralOverride ? 11 : rawGradeIdx;
+    const paletteSlot = isDeepNeutralOverride ? 33 : toneIndex * 11 + rawGradeIdx;
 
     stars.push({
       index: i,
@@ -522,7 +617,14 @@ export function createUniverseStars(count = 360, seed = 20261115): UniverseStar[
       size,
       baseAlpha,
       twinklePhase,
+      twinkleCos,
+      twinkleSin,
+      angularVel,
+      tailBase,
       tone,
+      toneIndex,
+      gradeSpectrumIndex,
+      paletteSlot,
       gradeColorRgb: gradeSpec.rgb,
       gradeColorTuple: gradeSpec.rgbTuple,
       gradeColorHex: gradeSpec.hex,
@@ -532,6 +634,68 @@ export function createUniverseStars(count = 360, seed = 20261115): UniverseStar[
   }
 
   return stars;
+}
+
+const COS_TILT = -0.24; // subtle -14 deg galactic plane tilt
+const SIN_TILT = 0.97;
+
+/**
+ * Zero-allocation fast star projection for the 60fps Canvas 2D loop.
+ * Uses precomputed `angularVel`, `twinkleCos`/`twinkleSin`, `tailBase`, and direct
+ * unit-vector normalization (avoiding `Math.pow`, `Math.atan2`, and heap objects).
+ */
+export function projectStarFast(
+  star: UniverseStar,
+  elapsedSec: number,
+  maxRadius: number,
+  speedMultiplier: number,
+  streakScale: number,
+  sinTwinkleBase: number,
+  cosTwinkleBase: number,
+  cx: number,
+  cy: number,
+  starVisibility: number,
+  out: FastProjectedStar
+): void {
+  const angle = star.baseAngle + elapsedSec * star.angularVel * speedMultiplier;
+  const cosA = Math.cos(angle);
+  const sinA = Math.sin(angle);
+
+  const r = star.radiusNorm * maxRadius;
+  const localX = cosA * r;
+  const localY = sinA * r * 0.58;
+
+  const x = cx + (localX * SIN_TILT - localY * COS_TILT);
+  const y = cy + (localX * COS_TILT + localY * SIN_TILT + star.zDepth * r * 0.35);
+
+  const twinkle =
+    streakScale <= 0.01
+      ? 0.85
+      : 0.74 + 0.26 * (sinTwinkleBase * star.twinkleCos + cosTwinkleBase * star.twinkleSin);
+  const alpha = Math.max(0.05, Math.min(0.95, star.baseAlpha * twinkle));
+
+  const clampedStreak = streakScale <= 0.01 ? 0 : Math.min(2.2, streakScale);
+  const tailLength = star.tailBase > 0 && clampedStreak > 0 ? Math.min(18, star.tailBase * clampedStreak) : 0;
+
+  out.x = x;
+  out.y = y;
+  out.size = star.size;
+  out.alpha = alpha;
+
+  if (tailLength > 2.2 && alpha * 0.34 * starVisibility > 0.025) {
+    const tanLocalX = -sinA;
+    const tanLocalY = cosA * 0.58;
+    const tanX = tanLocalX * SIN_TILT - tanLocalY * COS_TILT;
+    const tanY = tanLocalX * COS_TILT + tanLocalY * SIN_TILT;
+    const invLen = 1 / Math.sqrt(tanX * tanX + tanY * tanY);
+    out.tailX0 = x - tanX * invLen * tailLength;
+    out.tailY0 = y - tanY * invLen * tailLength;
+    out.hasTail = true;
+  } else {
+    out.tailX0 = x;
+    out.tailY0 = y;
+    out.hasTail = false;
+  }
 }
 
 export function projectGalaxyPoint(
@@ -548,36 +712,35 @@ export function projectGalaxyPoint(
   const cy = typeof centerY === 'number' && Number.isFinite(centerY) ? centerY : height * 0.5;
   const maxRadius = Math.hypot(width, height) * 0.52;
 
-  // Differential Keplerian orbital spin: inner core swirls faster than outer spiral arms
-  const angularVel = star.isDeepField
-    ? 0.015
-    : 0.115 / (0.24 + Math.pow(star.radiusNorm, 0.85));
-  const angle = star.baseAngle + elapsedSec * angularVel * speedMultiplier;
+  const angle = star.baseAngle + elapsedSec * star.angularVel * speedMultiplier;
+  const cosA = Math.cos(angle);
+  const sinA = Math.sin(angle);
 
   const r = star.radiusNorm * maxRadius;
-  const cosTilt = -0.24; // subtle -14 deg galactic plane tilt
-  const sinTilt = 0.97;
-  const localX = Math.cos(angle) * r;
-  const localY = Math.sin(angle) * r * 0.58; // elliptical 3D foreshortening
+  const localX = cosA * r;
+  const localY = sinA * r * 0.58;
 
-  const rx = localX * sinTilt - localY * cosTilt;
-  const ry = localX * cosTilt + localY * sinTilt + star.zDepth * r * 0.35;
+  const rx = localX * SIN_TILT - localY * COS_TILT;
+  const ry = localX * COS_TILT + localY * SIN_TILT + star.zDepth * r * 0.35;
 
   const twinkleRate = 0.85 + Math.min(1.6, Math.max(0, streakScale) * 0.55);
-  const twinkle = streakScale <= 0.01 ? 0.85 : 0.74 + 0.26 * Math.sin(elapsedSec * twinkleRate + star.twinklePhase);
+  const twinkleArg = elapsedSec * twinkleRate;
+  const twinkle =
+    streakScale <= 0.01
+      ? 0.85
+      : 0.74 + 0.26 * (Math.sin(twinkleArg) * star.twinkleCos + Math.cos(twinkleArg) * star.twinkleSin);
   const alpha = Math.max(0.05, Math.min(0.95, star.baseAlpha * twinkle));
 
-  // Tangent velocity direction for subtle relativistic orbital streaks
-  const tanLocalX = -Math.sin(angle);
-  const tanLocalY = Math.cos(angle) * 0.58;
-  const tanX = tanLocalX * sinTilt - tanLocalY * cosTilt;
-  const tanY = tanLocalX * cosTilt + tanLocalY * sinTilt;
+  const tanLocalX = -sinA;
+  const tanLocalY = cosA * 0.58;
+  const tanX = tanLocalX * SIN_TILT - tanLocalY * COS_TILT;
+  const tanY = tanLocalX * COS_TILT + tanLocalY * SIN_TILT;
   const angleRad = Math.atan2(tanY, tanX);
 
   const tailLength =
-    star.isDeepField || streakScale <= 0.01
+    star.tailBase <= 0 || streakScale <= 0.01
       ? 0
-      : Math.min(18, (1.5 + (1 - star.radiusNorm) * 7.5) * Math.min(2.2, streakScale));
+      : Math.min(18, star.tailBase * Math.min(2.2, streakScale));
 
   return {
     x: cx + rx,

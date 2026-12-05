@@ -56,10 +56,14 @@ test('GainsCohortSnapshot enforces strict schema, bounds, verified writer, and m
   assert.match(rulesSource, /match \/gains_cohorts\/\{cohortId\}/);
 });
 
-test('ArchivedAudit enforces bounded historicalSnapshots and auditedAtTimelineYear guards', () => {
+test('ArchivedAudit enforces bounded historicalSnapshots, auditedAtTimelineYear, and whitepaperSource guards', () => {
   assert.match(rulesSource, /'historicalSnapshots'/);
   assert.match(rulesSource, /data\.historicalSnapshots\.size\(\)\s*<=\s*16/);
   assert.match(rulesSource, /'auditedAtTimelineYear'/);
   assert.match(rulesSource, /data\.auditedAtTimelineYear\.size\(\)\s*<=\s*16/);
+  assert.match(rulesSource, /function isValidWhitepaperSource\(meta\)/);
+  assert.match(rulesSource, /meta\.fileName\.size\(\)\s*<=\s*120/);
+  assert.match(rulesSource, /meta\.sizeBytes\s*<=\s*15728640/);
+  assert.match(rulesSource, /meta\.sha256Short\.matches\('\^\[0-9a-f\]\{16\}\$'\)/);
 });
 

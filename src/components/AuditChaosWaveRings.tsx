@@ -12,18 +12,28 @@ interface AuditChaosWaveRingsProps {
   progressPct: number;
   projectedGrade: string;
   projectedTotal: number | null;
+  canvasSize?: number;
+  sphereRadius?: number;
+  strokeScale?: number;
+  testId?: string;
+  className?: string;
 }
 
-const CANVAS_SIZE = 340;
-const CENTER = CANVAS_SIZE / 2;
-const SPHERE_RADIUS = 118; // Matches 236px auditing center nucleus radius
+const DEFAULT_CANVAS_SIZE = 340;
+const DEFAULT_SPHERE_RADIUS = 118; // Matches 236px auditing center nucleus radius
 
 export function AuditChaosWaveRings({
   active,
   progressPct,
   projectedGrade,
-  projectedTotal
+  projectedTotal,
+  canvasSize = DEFAULT_CANVAS_SIZE,
+  sphereRadius = DEFAULT_SPHERE_RADIUS,
+  strokeScale = 1,
+  testId = 'audit-chaos-waves',
+  className
 }: AuditChaosWaveRingsProps) {
+  const center = canvasSize / 2;
   const pathRefs = useRef<Array<SVGPathElement | null>>([]);
   const phasesRef = useRef<number[]>(AUDIT_CHAOS_BANDS.map((_, i) => i * 0.91));
   const chaosSmoothRef = useRef<number>(1);
@@ -42,9 +52,9 @@ export function AuditChaosWaveRings({
   const initialPaths = useMemo(() => {
     const initialSettled = resolveSettledHarmonyProfile(projectedGrade, projectedTotal);
     return AUDIT_CHAOS_BANDS.map((_, idx) =>
-      buildCircularChaosWavePath(idx, CENTER, CENTER, SPHERE_RADIUS, 0, 1, initialSettled, 128)
+      buildCircularChaosWavePath(idx, center, center, sphereRadius, 0, 1, initialSettled, 128)
     );
-  }, []);
+  }, [center, sphereRadius]);
 
   useEffect(() => {
     if (!active) return undefined;
@@ -69,9 +79,9 @@ export function AuditChaosWaveRings({
 
         const { d, opacity } = buildCircularChaosWavePath(
           i,
-          CENTER,
-          CENTER,
-          SPHERE_RADIUS,
+          center,
+          center,
+          sphereRadius,
           phasesRef.current[i] || 0,
           chaosNow,
           settled,
@@ -88,17 +98,20 @@ export function AuditChaosWaveRings({
 
     renderFrame(0);
     return subscribeSharedWave((dt) => renderFrame(dt), 24);
-  }, [active]);
+  }, [active, center, sphereRadius]);
 
   if (!active) return null;
 
   return (
     <svg
-      data-testid="audit-chaos-waves"
+      data-testid={testId}
       aria-hidden="true"
-      viewBox={`0 0 ${CANVAS_SIZE} ${CANVAS_SIZE}`}
-      shapeRendering="geometricPrecision"
-      className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[340px] h-[340px] z-[19] overflow-visible"
+      viewBox={`0 0 ${canvasSize} ${canvasSize}`}
+      style={{ width: `${canvasSize}px`, height: `${canvasSize}px` }}
+      className={
+        className ||
+        'pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-[19] overflow-visible'
+      }
     >
       {AUDIT_CHAOS_BANDS.map((band, idx) => (
         <path
@@ -109,7 +122,7 @@ export function AuditChaosWaveRings({
           d={initialPaths[idx]?.d || ''}
           fill="none"
           stroke={band.color}
-          strokeWidth={band.strokeWidth}
+          strokeWidth={band.strokeWidth * strokeScale}
           strokeOpacity={initialPaths[idx]?.opacity ?? 0.65}
           strokeLinecap="round"
           strokeLinejoin="round"

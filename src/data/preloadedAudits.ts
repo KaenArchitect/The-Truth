@@ -3412,6 +3412,136 @@ export const PRELOADED_AUDITS: Record<string, AuditData> = {
         receipts: ['M = 0.00 Zero-Joule SQL Row Updates', 'T+1 to T+5 Nostro/Vostro Wire Lag', '60-Day Reversible Chargeback Clawbacks']
       }
     ]
+  },
+
+  DOGE: {
+    ticker: 'DOGE',
+    name: 'Dogecoin (AuxPoW Merged-Mined)',
+    consensusFamily: 'LINEAR_POW',
+    isUpperLayerOverlayOrChannel: true,
+    architecture:
+      'Carrier-Subordinated Scrypt AuxPoW Over Litecoin (Block 371,337+ CAuxPow • Uncapped 10,000 DOGE/min Perpetual Dilution)',
+    grade: 'C-',
+    totalScore: 2.5,
+    certainty: 'HIGH CERTAINTY',
+    conclusion:
+      'Evaluating Dogecoin (DOGE) through the GRADE evidence certainty framework yields a High Certainty rating, empirically verified across dogecoin/dogecoin (src/auxpow.h, BLOCK_VERSION_AUXPOW = 0x100, CHAIN_ID = 0x0062 activated at Block 371,337 on September 11, 2014), GetDogecoinBlockSubsidy (src/validation.cpp locking an uncapped perpetual 10,000 * COIN subsidy per 60s block from Block 600,000 onward = 14,400,000 DOGE/day or ~5,256,000,000 DOGE/year forever with zero halving schedule), Block 145,000 DigiShield retargeting, and parent Litecoin Scrypt pool work-template concentration (ViaBTC, F2Pool, AntPool). Because Scrypt pools stamp CAuxPow Dogecoin blocks from parent Litecoin work templates at strictly 0.00 marginal Joules while diluting holders by ~5.256B DOGE annually without Taproot, MWEB, or L1 covenants, Carrier Subordination caps Dogecoin at 2.50 out of 6.00 (01: 0.70, 02: 0.25, 03: 0.55, 04: 0.45, 05: 0.40, 06: 0.15) for a compliance grade of C-.',
+    invariants: [
+      {
+        id: '01',
+        shortName: 'Sovereignty',
+        title: 'Existential Sovereignty & Entity Decoupling',
+        telemetry: '0 Premine Dec 2013 • Subordinated to Parent LTC Scrypt Pool Templates',
+        score: 0.7,
+        quickSummary:
+          'Launched December 6, 2013 with 0 premine, 0 ICO, and 0% dev tax, but since Block 371,337 (Sep 2014) block production is subordinated to parent Litecoin Scrypt pool templates alongside Dogecoin Foundation brand stewardship.',
+        paragraph:
+          'Dogecoin launched fairly on December 6, 2013 (forked from Luckycoin/Litecoin) with zero premine, zero VC allocations, and zero coinbase developer tax. However, under Carrier Subordination (0.45–0.75), activating AuxPoW merged mining at Block 371,337 surrendered standalone miner independence to industrial Litecoin Scrypt pools (ViaBTC, F2Pool, AntPool) stamping auxiliary headers alongside re-established Dogecoin Foundation trademark governance.',
+        geniusParagraph:
+          'At the foundational layer of Existential Sovereignty and Entity Decoupling (0.70 / 1.00), Dogecoin earns credit for its December 6, 2013 Block 0 fair launch (`dogecoin/dogecoin` forked from Luckycoin and Litecoin) with strictly `0` premine, zero ICO/VC cliffs, and a `0%` protocol coinbase tax—avoiding the `0.00` Energy-Arbitrage cliff. However, Dogecoin cannot enter the `0.80–1.00` standalone sovereign Layer-1 brackets because hardforking to **Auxiliary Proof-of-Work (`AuxPoW`, `CHAIN_ID = 0x0062`)** at Block `371,337` on September 11, 2014 permanently subordinated Dogecoin’s block assembly to external **Litecoin Scrypt mining-pool work templates**, where industrial parent pools (`ViaBTC`, `F2Pool`, `AntPool`) control `>65%` of combined `CAuxPow` coinbase commitments alongside corporate trademark and roadmap coordination under the reconstituted Dogecoin Foundation.',
+        receipts: [
+          'Dec 6, 2013 Zero-Premine Launch',
+          '0% Coinbase Tax / 0 VC Allocations',
+          'Block 371,337 Parent LTC Pool Coupling',
+          'ViaBTC / F2Pool / AntPool Template Oligopoly'
+        ]
+      },
+      {
+        id: '02',
+        shortName: 'Cost Floor',
+        title: 'Thermodynamic Cost Floor (E > 0)',
+        telemetry: '0-Marginal-Joule LTC AuxPoW Piggyback • Uncapped 10k DOGE/min Dilution',
+        score: 0.25,
+        quickSummary:
+          'Scrypt pools stamp DOGE blocks from parent Litecoin work templates at 0.00 extra electricity cost (CAuxPow), while Block 600,000+ mints 10,000 DOGE every minute (14.4M/day, ~5.256B/yr) forever with zero halvings.',
+        paragraph:
+          'Under Satoshi’s Betrayal and Carrier Subordination (0.10–0.35), Dogecoin fails standalone Proof-of-Work costliness on two compounding fronts: first, AuxPoW merged mining lets Scrypt pools stamp DOGE blocks from parent Litecoin work templates with zero marginal electricity expenditure; second, Dogecoin issues an uncapped 10,000 DOGE per minute (~5.256 billion DOGE/year) in perpetuity with no halving schedule.',
+        geniusParagraph:
+          'At the second physical invariant—the Thermodynamic Cost Floor (E > 0, scored 0.25 / 1.00 inside the `0.10–0.35` Carrier-Subordinated Overlay bracket)—Dogecoin exemplifies the **AuxPoW Paradox** indicted in *Satoshi’s Betrayal*. Since Block `371,337` (`src/auxpow.h`, `BLOCK_VERSION_AUXPOW = (1 << 8)`), Dogecoin has burned **0.00 marginal Joules** of dedicated standalone hash work: industrial Scrypt pools (`litecoind` parent templates) embed a 32-byte AuxPoW Merkle root inside their parent Litecoin coinbase `scriptSig` and reuse any parent Scrypt nonce meeting Dogecoin’s target at zero extra electrical dissipation (`ΔE_marginal = 0`). Compounding zero-marginal-joule piggybacking, `GetDogecoinBlockSubsidy` (`src/validation.cpp`, post-Block `600,000`) removed the original 100-billion cap to mint a fixed **10,000 DOGE every 60 seconds** (`14,400,000 DOGE/day` = `5,256,000,000 DOGE/year`) **forever with zero halving schedule**—perpetually diluting unit thermodynamic density below capped carriers (`LTC`, `BTC`) and cosmic metals (`XAU`, `XAG`).',
+        receipts: [
+          'CAuxPow 0.00-Marginal-Joule LTC Coupling',
+          'Block 371,337 AuxPoW Hardfork (Sep 2014)',
+          'Uncapped 10,000 DOGE/min Perpetual Emission',
+          '5.256B DOGE/yr Linear Dilution (0 Halvings)'
+        ]
+      },
+      {
+        id: '03',
+        shortName: 'Immutability',
+        title: 'Historical Immutability & Arrow of Time',
+        telemetry: 'CAuxPow Parent Coinbase Merkle Proofs • Zero Dedicated Standalone Hash',
+        score: 0.55,
+        quickSummary:
+          'Blocks verify parent Scrypt headers via CAuxPow coinbase Merkle branches rather than dedicated standalone PoW, subordinating DOGE immutability strictly below its parent Litecoin carrier.',
+        paragraph:
+          'Dogecoin’s UTXO ledger is cryptographically auditable from Genesis, but since 2014 its headers do not command independent ASIC energy expenditure—relying on CAuxPow Merkle-branch proofs inside parent Litecoin coinbase transactions where existing Scrypt pools could rewrite or censor auxiliary DOGE history without sacrificing a single parent LTC block reward.',
+        geniusParagraph:
+          'On Historical Immutability and the Physical Arrow of Time (0.55 / 1.00 inside the `0.50–0.70` auxiliary/overlay bracket), Dogecoin’s `CAuxPow::check` verifier (`src/auxpow.cpp`) replaces standalone Nakamoto header self-sufficiency with a parasitic parent-coinbase Merkle branch (`vChainMerkleBranch`, `vMerkleBranch`, `parentBlock` Scrypt header). Although rewriting confirmed `DOGE` history requires parent Scrypt `nChainWork`, **cost-of-attack asymmetry breaks against the auxiliary chain**: dominant Scrypt pools (`ViaBTC` + `F2Pool` >51%) continue earning 100% of their primary Litecoin block rewards while covertly building an alternate `CAuxPow` Dogecoin branch at **zero opportunity cost on parent LTC work**—meaning an auxiliary merge-mined chain can never approach the standalone Landauer heat wall of its parent Scrypt carrier (`LTC` `0.80`) or elemental Gold (`XAU` `0.90`).',
+        receipts: [
+          'src/auxpow.cpp CAuxPow Merkle Proofs',
+          'Zero Parent-LTC Opportunity Cost on Reorg',
+          'Top 2–3 Scrypt Pool >51% AuxPoW Control',
+          'Plaintext UTXO Supply Auditability'
+        ]
+      },
+      {
+        id: '04',
+        shortName: 'Availability',
+        title: 'Dynamic Availability (Wartime Partition)',
+        telemetry: '60s DigiShield DAA • Coupled to Parent LTC Pool Templates & Reorgs',
+        score: 0.45,
+        quickSummary:
+          'Block 145,000 DigiShield adjusts difficulty every 60s block across splits, but AuxPoW template coupling to large Scrypt pools and 1-minute sequential nChainWork wipeouts on resplice cap availability at 0.45.',
+        paragraph:
+          'Dogecoin’s per-block DigiShield difficulty adjustment (activated at Block 145,000) prevents multi-week epoch freezes during fiber cuts, allowing isolated miners to keep producing 60-second blocks. However, reliance on centralized parent Scrypt AuxPoW pool templates and 100% minority-hemisphere chain amputation (240-block coinbase maturity) upon cable resplice subordinate DOGE below standalone Litecoin.',
+        geniusParagraph:
+          'Under the stress of a wartime network partition, Dogecoin scores 0.45 / 1.00 on Dynamic Availability (`0.35–0.54` bracket for carrier-coupled auxiliary chains). While `CalculateDogecoinNextWorkRequired` (`DigiShield`, live since Block `145,000` with `nPowTargetTimespan = 60s` and asymmetric `-25% / +100%` per-block damping) adapts isolated shard difficulty far faster than rigid multi-day epochs, `AuxPoW` creates an acute partition vulnerability: isolated hemispheres detached from major Chinese/North American Scrypt AuxPoW pool hubs (`ViaBTC`, `F2Pool`) suffer abrupt hashrate cliffs vulnerable to mercenary Scrypt bursts, and upon undersea fiber resplice, `ActivateBestChain` (`nChainWork`) **orphans 100% of minority-hemisphere 60-second blocks**—wiping out hours of settled commerce and invalidating coinbase spends locked behind Dogecoin’s `COINBASE_MATURITY = 240` blocks (`4 hours`).',
+        receipts: [
+          'Block 145,000 Per-Block DigiShield DAA',
+          'Parent Scrypt Pool Template Chokepoint',
+          '100% Minority Branch Reorg on Resplice',
+          'COINBASE_MATURITY = 240 Block Lock'
+        ]
+      },
+      {
+        id: '05',
+        shortName: 'State Topology',
+        title: 'State Machine Topology',
+        telemetry: 'Legacy Pre-SegWit/Pre-Taproot UTXO • Zero Covenants • DRC-20 Dust Bloat',
+        score: 0.4,
+        quickSummary:
+          'Stateless UTXO fork of legacy Bitcoin/Litecoin lacking SegWit, Taproot, MWEB pruning, and native L1 covenants, while 1 MB 60s blocks accumulate unpruned DRC-20 Doginals inscription UTXO dust.',
+        paragraph:
+          'Dogecoin inherits a clean, freeze-free UTXO base without EVM shared-state locks or admin blacklists, yet its consensus engine remains frozen in a legacy pre-SegWit, pre-Taproot era—lacking Litecoin’s MWEB cut-through privacy, lacking native Layer-1 covenants, and suffering severe UTXO set bloat from sub-cent DRC-20 "Doginals" inscription spam.',
+        geniusParagraph:
+          'Examining Dogecoin’s State Machine Topology (0.40 / 1.00 inside the `0.20–0.49` unprogrammable sequential UTXO & inscription-bloat bracket) reveals a codebase lagging far behind its own parent carrier. Whereas parent Litecoin shipped `SegWit`, `Taproot`, and prunable `MWEB` (`LIP-0002`/`0003`) confidential extension blocks (`0.62`), `dogecoin/dogecoin` (`v1.14.x`) remains a legacy non-SegWit, non-Taproot `P2PKH`/`P2SH` UTXO ledger (`MAX_BLOCK_BASE_SIZE = 1,000,000` bytes every 60s) with **zero native Layer-1 covenants**, unfixed legacy `scriptSig` transaction malleability obstructing trustless Layer-2 channels, and explosive unpruneable `chainstate` UTXO dust inflation triggered since May 2023 by `DRC-20` ("Doginals") witness-less `scriptSig` data-push spam (`>150M+` inscription transactions bloating node LevelDB state).',
+        receipts: [
+          'Legacy Non-SegWit / Non-Taproot UTXO',
+          'Zero Native L1 Covenants or MWEB',
+          'Legacy scriptSig Malleability Unfixed',
+          'DRC-20 Doginals UTXO Dust Bloat'
+        ]
+      },
+      {
+        id: '06',
+        shortName: 'Velocity',
+        title: 'Thermodynamic Velocity (M = 1.0)',
+        telemetry: 'Carrier-Subordinated 60s AuxPoW Headers (M_DOGE < M_LTC < 1.0)',
+        score: 0.15,
+        quickSummary:
+          '60-second sequential blocks (~33 TPS) incur high single-chain stale/orphan waste and stamp 0-marginal-Joule AuxPoW headers from parent Litecoin templates—enforcing strict Carrier Subordination (0.15 < LTC 0.35).',
+        paragraph:
+          'Although Dogecoin’s clock ticks every 60 seconds (~33 L1 TPS at 1 MB), Carrier Subordination Law (M_aux < M_carrier < 1.0) prohibits a zero-marginal-joule merged-mined chain from outscoring its parent carrier: every CAuxPow block piggybacks on Litecoin Scrypt templates without adding independent Proof-of-Work momentum, while 60s sequential propagation suffers elevated orphan rates compared to Kaspa’s 10-BPS parallel BlockDAG (M = 1.0).',
+        geniusParagraph:
+          'On Thermodynamic Velocity (M = 1.0, scored 0.15 / 1.00 inside the `0.05–0.18` Carrier-Subordinated Overlay bracket), Dogecoin is governed by the strict physical inequality **`M_DOGE < M_LTC < 1.0`**. Naive surface metrics mistake Dogecoin’s `nPowTargetSpacing = 60` seconds (`1 MB` cap, `~33 TPS`) for superior velocity over 150-second Litecoin (`0.35`); in thermodynamic reality, Velocity (`M`) measures the orphan-free rate of **independent irreversible Proof-of-Work finality (`E > 0`)**. Because Dogecoin’s 60-second `CAuxPow` blocks are zero-marginal-joule byproducts stamped from parent Litecoin pool templates (`ΔE_marginal = 0`), suffer `~1%–2%+` sequential single-chain stale/orphan collisions (`M < 1.0`), and require `40–60+` confirmations (`40–60 minutes`) on major exchanges to match parent carrier security, Dogecoin remains strictly subordinated below `LTC` (`0.35`)—and Light-years behind Kaspa’s stateless, contention-free Proof-of-Work BlockDAG weaving 100% of dedicated ASIC hash work at `10 BPS` (`100ms` blocks, `M = 1.0`).',
+        receipts: [
+          'Strict Carrier Subordination (M_DOGE < M_LTC)',
+          '0.00-Marginal-Joule 60s CAuxPow Headers',
+          'Sequential 60s Stale/Orphan Waste (M < 1.0)',
+          '40–60 Block Exchange Finality Lag'
+        ]
+      }
+    ]
   }
 };
 
@@ -3534,6 +3664,15 @@ export const GENIUS_FORENSIC_ESSAYS: Record<string, string[]> = {
     'Under a wartime network partition and geopolitical fracture (locked to `VOID · E=0 UNANCHORED` under `p = m · v` because `E = 0`), the US Dollar’s permissioned hub-and-spoke clearing rails fail by institutional design. Wholesale settlement funnels through centralized `Fedwire Funds` and `CHIPS` mainframes that close on weekends and federal holidays, suffer peacetime crashes (February 24, 2021), gate depositor withdrawals during banking panics (`SVB`, March 2023), and execute instant geopolitical partition cutoffs—empirically proven via `SWIFT` disconnections and the February 2022 G7 freeze of `~$300 billion` in sovereign central-bank reserves.',
     'Examining the US Dollar’s State Machine Topology and Thermodynamic Velocity (both locked to `VOID · E=0 UNANCHORED` because `m = 0`) exposes a two-tier custodial debt pyramid (`FedMaster` central-bank reserves atop unsecured commercial-bank deposit liabilities) embedding `Dodd-Frank Title II` bail-in subordination, `$250k` FDIC caps, civil asset forfeiture, and `T+1` to `T+5` Nostro/Vostro correspondent clearing lag. Updating SQL balances across `FedNow`, `Fedwire`, `ACH`, or `SWIFT` expends strictly `0.00 Joules` (`M = 0.00`)—standing as the exact historical catastrophe that prompted Satoshi Nakamoto’s 2008 Proof-of-Work breakthrough and culminating today in Kaspa’s stateless `10-BPS` parallel Proof-of-Work BlockDAG (`100ms` blocks, `M = 1.0`).',
     'Evaluating these findings through the GRADE evidence certainty framework yields a High Certainty rating, empirically verified across the `Federal Reserve Act of 1913`, `Executive Order 6102` (1933), `HJR-192`, the `Gold Reserve Act of 1934`, the August 15, 1971 Bretton Woods suspension, `12 CFR Part 204` (`0.00%` reserve requirement), FRED `M2SL` / `WALCL` balance-sheet series, and `Fedwire`/`SWIFT`/`OFAC` regulatory specifications. The post-1971 US Dollar scores 0.00 out of 6.00 across all thermodynamic invariants (01–03: 0.00; 04–06: VOID · E=0 UNANCHORED), resulting in a terminal compliance grade of F.'
+  ],
+
+  DOGE: [
+    'Evaluating Dogecoin (DOGE) against the six physical invariants of a sovereign ledger resolves the **AuxPoW Paradox** from first principles: an auxiliary merged-mined chain stamping blocks at **0.00 marginal Joules** from parent Scrypt pool templates while inflating perpetually without a cap can never outscore its own parent Proof-of-Work carrier (`LTC`), elemental Gold (`XAU`), or dedicated RandomX Proof-of-Work (`XMR`). At the foundational layer of Existential Sovereignty and Entity Decoupling (0.70 / 1.00), Dogecoin earns honest credit for its December 6, 2013 Block 0 fair launch (`dogecoin/dogecoin`, forked from Luckycoin and Litecoin) with strictly zero premine, zero ICO, zero venture allocations, and a 0% coinbase developer tax. However, hardforking to **Auxiliary Proof-of-Work (`AuxPoW`, `CHAIN_ID = 0x0062`)** at Block `371,337` on September 11, 2014 permanently surrendered standalone miner sovereignty to industrial **Litecoin Scrypt pool work templates** (`ViaBTC`, `F2Pool`, `AntPool` controlling `>65%` of merged coinbase commitments) alongside trademark stewardship by the reconstituted Dogecoin Foundation—placing DOGE inside the `0.45–0.75` Carrier-Subordinated Overlay bracket.',
+    'At the second physical invariant—the Thermodynamic Cost Floor (E > 0, scored 0.25 / 1.00)—Dogecoin stands as the textbook exhibit of zero-marginal-joule piggybacking indicted in *Satoshi’s Betrayal*. Since Block `371,337` (`src/auxpow.h`, `BLOCK_VERSION_AUXPOW = 0x100`), Scrypt pools already hashing parent Litecoin templates embed a 32-byte `CAuxPow` Merkle commitment in the LTC coinbase `scriptSig` and stamp Dogecoin blocks with **zero extra electricity expenditure (`ΔE_marginal = 0.00 J`)**. Worse still, `GetDogecoinBlockSubsidy` (`src/validation.cpp`, post-Block `600,000`) deleted Dogecoin’s original 100-billion cap in favor of an **uncapped perpetual linear subsidy of 10,000 DOGE every 60 seconds** (`14,400,000 DOGE/day` = `5,256,000,000 DOGE/year` forever with **zero halving schedule**)—relentlessly diluting unit energy density below capped parent Litecoin (`0.85`), cosmic Gold (`0.95`), and tail-bounded Monero (`0.85`).',
+    'Examining Historical Immutability and the Physical Arrow of Time (0.55 / 1.00) demonstrates why `CAuxPow::check` (`src/auxpow.cpp`) cannot claim standalone Landauer finality (`ΔQ ≥ kB·T·ln2`). Rather than proving dedicated ASIC Joules burned exclusively for Dogecoin headers, every DOGE block validates a `vChainMerkleBranch` + `vMerkleBranch` pointer into a parent Scrypt coinbase transaction. Consequently, **cost-of-attack asymmetry turns lethal**: dominant parent Scrypt pools (`>51%` across top 2–3 pools) can censor or reorganize auxiliary Dogecoin blocks in secret while still collecting **100% of their primary Litecoin block rewards at zero parent opportunity cost**—strictly subordinating DOGE (`0.55`) beneath parent `LTC` (`0.80`).',
+    'Under the stress of a wartime network partition, Dogecoin scores 0.45 / 1.00 on Dynamic Availability. While Block `145,000`’s per-block **DigiShield** difficulty adjustment (`nPowTargetTimespan = 60s`, `-25% / +100%` asymmetric bounds) keeps isolated shards ticking 60-second blocks without multi-week epoch freezes, `AuxPoW` creates severe template-hub fragility whenever transoceanic fiber cuts sever access to centralized Scrypt AuxPoW pool servers. Upon cable resplice, sequential `ActivateBestChain` (`nChainWork`) **amputates 100% of minority-hemisphere 1-minute blocks** and purges coinbase-derived outputs locked behind `COINBASE_MATURITY = 240` blocks (`4 hours`).',
+    'Examining Dogecoin’s State Machine Topology (0.40 / 1.00) and Thermodynamic Velocity (0.15 / 1.00) exposes both codebase stagnation and strict **Carrier Subordination (`M_DOGE < M_LTC < 1.0`)**. While parent Litecoin upgraded to `SegWit`, `Taproot`, and prunable `MWEB` extension blocks (`0.62`), `dogecoin/dogecoin` (`v1.14.x`) remains frozen on a legacy pre-SegWit, pre-Taproot UTXO engine with unfixed `scriptSig` malleability, zero native Layer-1 covenants, and massive unpruneable LevelDB `chainstate` bloat from `>150M+` `DRC-20` ("Doginals") `scriptSig` dust inscriptions. Above all, a 60-second (`~33 TPS`) chain stamping zero-marginal-joule `CAuxPow` proofs incurs sequential single-chain stale/orphan collisions (`M < 1.0`), requires `40–60` exchange confirmations, and can never exceed its parent Scrypt carrier’s velocity (`0.15 < LTC 0.35`)—standing worlds apart from Kaspa’s stateless, contention-free Proof-of-Work BlockDAG settling dedicated kHeavyHash work at `10 BPS` (`100ms` blocks, `M = 1.0`).',
+    'Evaluating these findings through the GRADE evidence certainty framework yields a High Certainty rating, empirically verified across `dogecoin/dogecoin` (`src/auxpow.h`, `src/auxpow.cpp`, `BLOCK_VERSION_AUXPOW = 0x100`, `CHAIN_ID = 0x0062` at Block `371,337`), `GetDogecoinBlockSubsidy` (`10,000 * COIN` perpetual uncapped inflation = `5.256B DOGE/yr`), Block `145,000` `DigiShield` DAA constants, `COINBASE_MATURITY = 240`, `DRC-20` UTXO bloat telemetry, and Scrypt AuxPoW pool concentration records. Dogecoin scores 2.50 out of 6.00 (41.7%) across the six thermodynamic invariants (01: 0.70, 02: 0.25, 03: 0.55, 04: 0.45, 05: 0.40, 06: 0.15), resulting in a Carrier-Subordinated compliance grade of C-.'
   ]
 };
 

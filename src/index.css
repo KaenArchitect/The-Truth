@@ -123,8 +123,7 @@
 }
 
 .truth-quote-pop {
-  animation: truthQuotePop 180ms cubic-bezier(0.16, 1, 0.3, 1);
-  will-change: transform, opacity;
+  animation: truthQuotePop 180ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -204,7 +203,7 @@
 }
 
 .animate-select-fade {
-  animation: selectContentFade 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: selectContentFade 340ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 @keyframes cardCrossfade {
@@ -219,7 +218,7 @@
 }
 
 .animate-card-fade {
-  animation: cardCrossfade 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: cardCrossfade 260ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 @keyframes pinNodeAppear {
@@ -234,7 +233,7 @@
 }
 
 .animate-pin-enter {
-  animation: pinNodeAppear 400ms cubic-bezier(0.20, 1.18, 0.32, 1) both;
+  animation: pinNodeAppear 400ms cubic-bezier(0.20, 1.18, 0.32, 1) backwards;
 }
 
 @keyframes stageCrossfade {
@@ -264,7 +263,7 @@
 }
 
 .animate-sync-expand-down {
-  animation: syncExpandDown 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: syncExpandDown 360ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
   transform-origin: top center;
 }
 
@@ -274,8 +273,7 @@
 }
 
 .animate-modal-backdrop {
-  animation: modalBackdropFade 220ms ease-out both;
-  will-change: opacity;
+  animation: modalBackdropFade 220ms ease-out backwards;
 }
 
 @keyframes modalSheetPop {
@@ -290,8 +288,7 @@
 }
 
 .animate-modal-sheet {
-  animation: modalSheetPop 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  will-change: transform, opacity;
+  animation: modalSheetPop 280ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 @keyframes scanPulseRing {
@@ -314,11 +311,11 @@
 }
 
 .sim-flow-line {
-  animation: dashFlow 1.15s linear infinite;
+  animation: dashFlow 1.35s steps(15, end) infinite;
 }
 
 .sim-flow-line-reverse {
-  animation: dashFlowReverse 1.15s linear infinite;
+  animation: dashFlowReverse 1.35s steps(15, end) infinite;
 }
 
 @keyframes spinSlowCw {
@@ -346,7 +343,6 @@
     transform 740ms cubic-bezier(0.22, 1, 0.36, 1),
     translate 740ms cubic-bezier(0.22, 1, 0.36, 1),
     opacity 420ms ease;
-  will-change: transform, translate;
 }
 
 .hero-title-scale {
@@ -354,7 +350,6 @@
   transition:
     transform 740ms cubic-bezier(0.22, 1, 0.36, 1),
     scale 740ms cubic-bezier(0.22, 1, 0.36, 1);
-  will-change: transform, scale;
 }
 
 @keyframes bgFieldPulse {
@@ -420,39 +415,15 @@
   }
 }
 
-@keyframes geniusMathFloat {
-  0%, 100% {
-    transform: translate3d(-50%, -50%, 0) translate3d(0px, 0px, 0) rotate(0deg) scale(var(--math-scale, 1));
-  }
-  50% {
-    transform: translate3d(-50%, -50%, 0) translate3d(var(--math-dx, 14px), var(--math-dy, -12px), 0) rotate(var(--math-rot, 1.5deg)) scale(var(--math-scale, 1));
-  }
-}
-
-.genius-vortex-spin {
-  transform: translate3d(-50%, -50%, 0);
-  animation: geniusVortexSpin var(--vortex-dur, 52s) linear infinite;
-  backface-visibility: hidden;
-  will-change: transform;
-}
-
-.genius-math-float {
-  transform: translate3d(-50%, -50%, 0) scale(var(--math-scale, 1));
-  animation: geniusMathFloat var(--math-dur, 24s) ease-in-out infinite;
-  animation-delay: var(--math-delay, 0s);
-  backface-visibility: hidden;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .bg-field-pulse,
   .bg-core-breath,
   .bg-halo-wave,
-  .genius-vortex-spin,
-  .genius-math-float,
   .delta-tint-shift,
   .sim-flow-line,
   .sim-flow-line-reverse {
     animation: none !important;
+    will-change: auto;
   }
   .animate-stage-enter,
   .animate-pin-enter,
@@ -469,11 +440,7 @@
 .bg-anim-paused .bg-field-pulse,
 .bg-anim-paused .bg-core-breath,
 .bg-anim-paused .bg-halo-wave,
-.bg-halo-wave.bg-anim-paused,
-.bg-anim-paused .genius-vortex-spin,
-.bg-anim-paused .genius-math-float,
-.genius-vortex-spin.bg-anim-paused,
-.genius-math-float.bg-anim-paused {
+.bg-halo-wave.bg-anim-paused {
   animation-play-state: paused;
   will-change: auto;
 }

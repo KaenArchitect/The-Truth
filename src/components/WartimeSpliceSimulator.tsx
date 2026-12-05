@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Columns, GitMerge, Pause, Play, Scissors, ShieldAlert, Wifi } from 'lucide-react';
-import type { AuditData, GradeAccent } from '../data/rubricSpec.ts';
+import { isAuxPowMergedMinedAsset, type AuditData, type GradeAccent } from '../data/rubricSpec.ts';
 import { isEcosystemOverlayAudit } from '../data/auditProvenance.ts';
 
 export type PartitionPhase = 'PEACE' | 'WARTIME' | 'SPLICE';
@@ -225,14 +225,29 @@ export function getMercenaryAttackTelemetry(auditObj: AuditData): MercenaryAttac
   if (tk === 'LTC') {
     return {
       ticker: 'LTC',
-      verdictBadge: 'AUXPoW SCRYPT COUPLED (DOGECOIN MERGE-MINING DEPENDENCY)',
+      verdictBadge: 'PARENT SCRYPT CARRIER (HOSTS AUXPoW MERGE-MINED CHAINS)',
       verdictColor: '#FACC15',
-      hardwareProfile: 'Dedicated Scrypt ASICs + Dogecoin AuxPoW Merge-Mining',
-      rentableRisk: 'Moderate (Coupled to Combined LTC+DOGE Scrypt Fleet & Large Pools)',
-      attackPrecedentOrCost: 'Dominant Scrypt ASIC Barrier (Pooled Viabtc / F2Pool Concentration)',
+      hardwareProfile: 'Dedicated Scrypt ASICs (Primary Parent Carrier for DOGE/BEL AuxPoW)',
+      rentableRisk: 'Moderate (Dominant Scrypt ASIC Fleet; Top Pool Concentration)',
+      attackPrecedentOrCost: 'Dominant Scrypt ASIC Barrier (Pooled ViaBTC / F2Pool Concentration)',
       reorgContainment: 'litecoind nChainWork amputation; 6-conf + COINBASE_MATURITY=100 purges',
       summaryCopy:
-        'Litecoin commands dominant Scrypt ASIC hash power alongside Dogecoin via AuxPoW merge mining, insulating it from trivial external GPU surges—though economics hinge tightly on Dogecoin’s subsidy incentives and top Scrypt pool concentration.'
+        'Litecoin is the primary Layer-1 Scrypt Proof-of-Work carrier anchoring auxiliary merge-mined chains via AuxPoW, insulating LTC from trivial external GPU surges while concentrating block templates across large Scrypt pools.'
+    };
+  }
+
+  if (tk === 'DOGE' || isAuxPowMergedMinedAsset(auditObj.name, auditObj.architecture, tk)) {
+    const parentLabel = tk === 'DOGE' || /scrypt|litecoin|\bltc\b/i.test(auditObj.architecture || '') ? 'Litecoin Scrypt' : 'Bitcoin SHA-256d';
+    return {
+      ticker: tk || 'AUXPOW',
+      verdictBadge: 'CARRIER-SUBORDINATED AUXPoW (0-MARGINAL-JOULE POOL REORG RISK)',
+      verdictColor: '#EF4444',
+      hardwareProfile: `0-Marginal-Joule CAuxPow Header Piggyback on Parent ${parentLabel} Pools`,
+      rentableRisk: 'High Asymmetry (Parent Pools Reorg Aux Chain at 0 Parent Reward Loss)',
+      attackPrecedentOrCost: `Top 2–3 Parent ${parentLabel} Pools Control >51% CAuxPow Coinbase Commitments`,
+      reorgContainment: 'Subordinated to parent carrier pools; 100% minority AuxPoW branch wiped on resplice',
+      summaryCopy:
+        `Auxiliary Proof-of-Work (AuxPoW) chains burn 0.00 marginal Joules beyond their parent ${parentLabel} work templates: dominant parent pools (e.g., ViaBTC + F2Pool) can censor or 51%-reorg auxiliary CAuxPow history while still collecting 100% of their primary parent block rewards at zero opportunity cost.`
     };
   }
 
@@ -275,9 +290,10 @@ export function getMercenaryAttackTelemetry(auditObj: AuditData): MercenaryAttac
         tk === 'LN'
           ? 'CVE-2023-40231 Mempool Pinning + 483-Slot Channel Jamming'
           : 'Carrier L1 Secure; Off-Chain Redis / PoS Exit Attester Surface',
-      reorgContainment: 'Inherits base L1 carrier finality strictly below M_L1 (M_overlay < M_L1)',
+      reorgContainment:
+        'Inherits base L1 carrier finality along η(G_L1) curve (M_overlay ≤ η(G_L1)·M_L1 < M_L1)',
       summaryCopy:
-        'Upper-layer channels, rollups, and inscription protocols expend 0 Joules of independent hash security—inheriting base L1 carrier finality while introducing off-chain mempool pinning, hub jamming, indexer skew, or staked-bridge pause vectors.'
+        'Upper-layer protocols inherit physical finality along their base L1 carrier’s grade curve (up to η = 0.98 on A+ Kaspa, including P2P PoW-anchored archival/pruning-point snapshot sync), bounded only by any off-chain channel pinning, indexer skew, or staked-bridge pause vectors they introduce.'
     };
   }
 

@@ -59,6 +59,16 @@ service cloud.firestore {
       return val is int || val is float;
     }
 
+    function isValidWhitepaperSource(meta) {
+      return meta is map &&
+        meta.keys().hasAll(['fileName', 'sizeBytes', 'sha256Short', 'uploadedAtLabel']) &&
+        meta.keys().hasOnly(['fileName', 'sizeBytes', 'sha256Short', 'uploadedAtLabel']) &&
+        meta.fileName is string && meta.fileName.size() >= 1 && meta.fileName.size() <= 120 &&
+        meta.sizeBytes is int && meta.sizeBytes >= 1 && meta.sizeBytes <= 15728640 &&
+        meta.sha256Short is string && meta.sha256Short.size() == 16 && meta.sha256Short.matches('^[0-9a-f]{16}$') &&
+        meta.uploadedAtLabel is string && meta.uploadedAtLabel.size() >= 1 && meta.uploadedAtLabel.size() <= 64;
+    }
+
     function isValidArchivedAudit(data, tickerId) {
       return data.keys().hasAll([
           'ticker',
@@ -95,6 +105,7 @@ service cloud.firestore {
           'sources',
           'historicalSnapshots',
           'auditedAtTimelineYear',
+          'whitepaperSource',
           'isArchived',
           'archivedAtMs',
           'archivedAtLabel',
@@ -119,6 +130,7 @@ service cloud.firestore {
         (!('sources' in data) || (data.sources is list && data.sources.size() <= 12)) &&
         (!('historicalSnapshots' in data) || (data.historicalSnapshots is list && data.historicalSnapshots.size() <= 16 && (data.historicalSnapshots.size() == 0 || data.historicalSnapshots[0] is map))) &&
         (!('auditedAtTimelineYear' in data) || (data.auditedAtTimelineYear is string && data.auditedAtTimelineYear.size() >= 1 && data.auditedAtTimelineYear.size() <= 16)) &&
+        (!('whitepaperSource' in data) || isValidWhitepaperSource(data.whitepaperSource)) &&
         data.isArchived == true &&
         isNum(data.archivedAtMs) && data.archivedAtMs > 0 &&
         data.archivedAtLabel is string && data.archivedAtLabel.size() >= 1 && data.archivedAtLabel.size() <= 64 &&
@@ -219,6 +231,7 @@ service cloud.firestore {
             'sources',
             'historicalSnapshots',
             'auditedAtTimelineYear',
+            'whitepaperSource',
             'archivedAtMs',
             'archivedAtLabel',
             'archiveRevision',

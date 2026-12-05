@@ -29,6 +29,7 @@ import {
   sanitizeGainsCohortRecord,
   type GainsCohortRecord
 } from '../data/gainsCohortData.ts';
+import { sanitizeWhitepaperSourceMeta } from '../data/whitepaperAndFissionAudit.ts';
 
 export enum OperationType {
   CREATE = 'create',
@@ -208,6 +209,9 @@ export async function persistAuditDocumentToFirestore(
       ...(typeof auditToSave.auditedAtTimelineYear === 'string' &&
       auditToSave.auditedAtTimelineYear.trim().length > 0
         ? { auditedAtTimelineYear: auditToSave.auditedAtTimelineYear.trim().slice(0, 16) }
+        : {}),
+      ...(sanitizeWhitepaperSourceMeta(auditToSave.whitepaperSource)
+        ? { whitepaperSource: sanitizeWhitepaperSourceMeta(auditToSave.whitepaperSource) }
         : {}),
       isArchived: true as const,
       archivedAtMs: Date.now(),

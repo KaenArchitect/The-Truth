@@ -34,7 +34,7 @@ test('getAuditProvenance labels hardcoded core L1/commodities as Deterministic R
 });
 
 test('getAuditCategory and getAuditProvenance separate Ecosystem / Overlays tickers cleanly', () => {
-  for (const tk of ['GEEK', 'IGRA', 'LN', 'STX', 'USD']) {
+  for (const tk of ['DOGE', 'GEEK', 'IGRA', 'LN', 'STX', 'USD']) {
     assert.equal(getAuditCategory(PRELOADED_AUDITS[tk]), 'ECOSYSTEM_OVERLAY');
     const prov = getAuditProvenance(PRELOADED_AUDITS[tk], { preloadedTickers });
     assert.equal(prov.categoryBadge, 'Ecosystem / Overlays');
@@ -46,15 +46,18 @@ test('getAuditCategory and getAuditProvenance separate Ecosystem / Overlays tick
   );
   assert.ok(coreTickers.includes('KAS'));
   assert.ok(coreTickers.includes('BTC'));
+  assert.ok(coreTickers.includes('LTC'));
+  assert.ok(coreTickers.includes('XMR'));
   assert.ok(coreTickers.includes('ETH'));
   assert.ok(coreTickers.includes('TAO'));
   assert.ok(coreTickers.includes('XAU'));
+  assert.ok(!coreTickers.includes('DOGE'));
   assert.ok(!coreTickers.includes('GEEK'));
   assert.ok(!coreTickers.includes('IGRA'));
   assert.ok(!coreTickers.includes('LN'));
   assert.ok(!coreTickers.includes('STX'));
   assert.ok(!coreTickers.includes('USD'));
-  assert.deepEqual(ecosystemTickers.sort(), ['GEEK', 'IGRA', 'LN', 'STX', 'USD']);
+  assert.deepEqual(ecosystemTickers.sort(), ['DOGE', 'GEEK', 'IGRA', 'LN', 'STX', 'USD']);
 });
 
 test('Failed basket partitioning accurately places L2s, sidechains, stablecoins, and tokens in Ecosystem / Overlays while keeping L1 hosts in Core', () => {
@@ -189,7 +192,7 @@ test('getAuditRevisionAnalysis returns canonical brackets and benchmark-specific
   assert.ok(kasAnalysis.triggers.some((t) => /8-core \/ 16 GB/i.test(t.condition)));
 
   const btcAnalysis = getAuditRevisionAnalysis(PRELOADED_AUDITS.BTC, true);
-  assert.equal(btcAnalysis.brackets[0].bracketRange, '0.80–0.95');
+  assert.equal(btcAnalysis.brackets[0].bracketRange, '0.80–0.98');
   assert.ok(btcAnalysis.triggers.some((t) => /Stratum v2 Job Declaration/i.test(t.condition)));
 
   const xmrAnalysis = getAuditRevisionAnalysis(PRELOADED_AUDITS.XMR, true);
@@ -287,5 +290,44 @@ test('Sovereign fiat currencies always classify under Ecosystem / Overlays and n
   const { coreTickers, ecosystemTickers } = partitionTickersByEcosystem(fiatTickers, mockAudits);
   assert.deepEqual(coreTickers, []);
   assert.deepEqual(ecosystemTickers.sort(), ['ARS', 'EUR', 'TRY', 'USD']);
+});
+
+test('AuxPoW merged-mined chains always classify under Ecosystem / Overlays while parent PoW carriers stay Sovereign L1', () => {
+  const auxCases = [
+    { ticker: 'DOGE', name: 'Dogecoin', architecture: 'Scrypt AuxPoW Merged-Mined with Litecoin' },
+    { ticker: 'NMC', name: 'Namecoin', architecture: 'SHA-256d AuxPoW Merged-Mined DNS Chain' },
+    { ticker: 'ELA', name: 'Elastos', architecture: 'Bitcoin AuxPoW + DPoS' },
+    { ticker: 'FB', name: 'Fractal Bitcoin', architecture: 'Cadence Mining / AuxPoW on Bitcoin' },
+    { ticker: 'BEL', name: 'Bellscoin', architecture: 'Scrypt Merged-Mined PoW' },
+    { ticker: 'PEP', name: 'Pepecoin', architecture: 'Scrypt AuxPoW Merged-Mined' }
+  ];
+
+  const mockAudits: Record<string, AuditData> = { ...PRELOADED_AUDITS };
+  for (const a of auxCases) {
+    const audit: AuditData = {
+      ...PRELOADED_AUDITS.LTC,
+      ticker: a.ticker,
+      name: a.name,
+      architecture: a.architecture,
+      isUpperLayerOverlayOrChannel: false, // Even if stale doc had false, AuxPoW forces Ecosystem / Overlays
+      isCustom: true
+    };
+    mockAudits[a.ticker] = audit;
+    assert.equal(getAuditCategory(audit), 'ECOSYSTEM_OVERLAY', `Expected ${a.ticker} in ECOSYSTEM_OVERLAY`);
+    assert.equal(getAuditProvenance(audit, { preloadedTickers }).categoryBadge, 'Ecosystem / Overlays');
+  }
+
+  for (const carrierTk of ['LTC', 'BTC', 'XMR', 'KAS', 'BCH']) {
+    assert.equal(
+      getAuditCategory(PRELOADED_AUDITS[carrierTk]),
+      'SOVEREIGN_L1_BENCHMARK',
+      `Expected parent carrier ${carrierTk} to stay SOVEREIGN_L1_BENCHMARK`
+    );
+  }
+
+  const dogeRevision = getAuditRevisionAnalysis(PRELOADED_AUDITS.DOGE, true);
+  assert.equal(dogeRevision.brackets[1].bracketRange, '0.10–0.45');
+  assert.equal(dogeRevision.brackets[5].bracketRange, '0.05–0.18');
+  assert.ok(dogeRevision.triggers.some((t) => /AuxPoW/i.test(t.condition)));
 });
 

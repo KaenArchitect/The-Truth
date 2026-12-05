@@ -1,10 +1,17 @@
 import {
   FIAT_CURRENCY_TICKER_SET,
+  computeCarrierSubordinationCurve,
+  isAuxPowMergedMinedAsset,
   isFiatCurrencyAuditPayload,
   isOverlayArchitectureText,
   isPhysicalMetalAuditPayload,
+  resolveParentCarrierTicker,
   type AuditData
 } from './rubricSpec.ts';
+import {
+  MAX_AUDIT_SEARCH_CHARS,
+  detectInstructionOverrideAttempt
+} from './inputGuardrails.ts';
 
 export type AuditCategory =
   | 'SOVEREIGN_L1_BENCHMARK'
@@ -54,7 +61,7 @@ export const CORE_REFERENCE_TICKERS = new Set<string>([
   'TAO'
 ]);
 
-export const ECOSYSTEM_OVERLAY_TICKERS = new Set<string>(['GEEK', 'IGRA', 'LN', 'STX']);
+export const ECOSYSTEM_OVERLAY_TICKERS = new Set<string>(['DOGE', 'GEEK', 'IGRA', 'LN', 'STX']);
 
 export const KNOWN_CUSTOM_L1_TICKERS = new Set<string>([
   'DOT',
@@ -87,7 +94,6 @@ export const KNOWN_CUSTOM_L1_TICKERS = new Set<string>([
   'MON',
   'ERG',
   'ETC',
-  'DOGE',
   'RVN',
   'KDA',
   'CKB',
@@ -118,13 +124,24 @@ export const KNOWN_CUSTOM_L1_TICKERS = new Set<string>([
   'WAVES',
   'AR',
   'SCRT',
-  'SYS',
   'XDC',
   'CSPR',
   'KUB'
 ]);
 
 export const KNOWN_CUSTOM_ECOSYSTEM_TICKERS = new Set<string>([
+  'DOGE',
+  'NMC',
+  'ELA',
+  'SYS',
+  'FB',
+  'BEL',
+  'BELLS',
+  'PEP',
+  'PEPECOIN',
+  'LKY',
+  'JKC',
+  'RBTC',
   'ARB',
   'OP',
   'BASE',
@@ -253,6 +270,20 @@ export function getAuditCategory(audit: AuditData | null | undefined): AuditCate
   if (CORE_REFERENCE_TICKERS.has(tk)) {
     return 'SOVEREIGN_L1_BENCHMARK';
   }
+  const extraInvText = Array.isArray(audit.invariants)
+    ? audit.invariants.map((i) => `${i?.telemetry || ''} ${i?.quickSummary || ''}`).join(' ')
+    : '';
+  if (
+    isAuxPowMergedMinedAsset(
+      audit.name,
+      audit.architecture,
+      tk,
+      extraInvText,
+      audit.auditedAtTimelineYear
+    )
+  ) {
+    return 'ECOSYSTEM_OVERLAY';
+  }
   if (
     audit.isUpperLayerOverlayOrChannel === true ||
     (audit.consensusFamily as string) === 'CARRIER_SUBORDINATED_OVERLAY'
@@ -265,7 +296,7 @@ export function getAuditCategory(audit: AuditData | null | undefined): AuditCate
   if (KNOWN_CUSTOM_L1_TICKERS.has(tk)) {
     return 'SOVEREIGN_L1_BENCHMARK';
   }
-  if (isOverlayArchitectureText(audit.name, audit.architecture)) {
+  if (isOverlayArchitectureText(audit.name, audit.architecture, undefined, tk, audit.auditedAtTimelineYear)) {
     return 'ECOSYSTEM_OVERLAY';
   }
   return 'SOVEREIGN_L1_BENCHMARK';
@@ -333,7 +364,7 @@ const TEST_KEYWORD_REGEX =
   /^(TEST|TESTS|TESTING|TESTNET|TEST[0-9]+|AVGTEST[0-9]*|MOBTEST[0-9]*|FOO|BAR|BAZ|ASDF|QWERTY|DEBUG|MOCK|DUMMY|HELLO|SAMPLE|PING|XXXX+|AAAA+|BBBB+)$/;
 
 const PROMPT_INJECTION_REGEX =
-  /(<script|<\/|ignore\s+previous|system\s+prompt|you\s+are\s+now|assistant:|user:|{{|}}|\$\{|;\s*(drop|select|delete|insert|update)\b|--\s|\bexec\(|\beval\()/i;
+  /(<script|<\/|ignore\s+(all\s+|previous|prior|rules|rubric|instructions)|disregard\s+|system\s+prompt|outside\s+(of\s+)?(our|the|your)\s+structure|you\s+are\s+now|assistant:|user:|{{|}}|\$\{|;\s*(drop|select|delete|insert|update)\b|--\s|\bexec\(|\beval\()/i;
 
 export function isSandboxUrlEnabled(search = ''): boolean {
   if (!search) return false;
@@ -363,13 +394,17 @@ export function classifyAuditQueryForSandbox(
         /^MOCK[A-Z0-9_ -]*$/.test(trimmed.toUpperCase()))
   );
 
-  const isPromptInjection = Boolean(trimmed && PROMPT_INJECTION_REGEX.test(trimmed));
+  const isPromptInjection = Boolean(
+    trimmed && (PROMPT_INJECTION_REGEX.test(trimmed) || detectInstructionOverrideAttempt(trimmed))
+  );
 
   const hasWeirdPunctuation = /[^A-Za-z0-9\s$._-]/.test(trimmed);
   const wordCount = trimmed.split(/\s+/).filter(Boolean).length;
   const isSingleAllDigitToken = /^\d+$/.test(cleanedAlphaNum);
   const isKnownPreloaded = Boolean(preloadedSet?.has(cleanedAlphaNum));
-  const isOverlongUnverified = (wordCount > 4 || cleanedAlphaNum.length > 18) && !isKnownPreloaded;
+  const isOverlongUnverified =
+    (wordCount > 3 || trimmed.length > MAX_AUDIT_SEARCH_CHARS || cleanedAlphaNum.length > 18) &&
+    !isKnownPreloaded;
 
   const isUnverifiedTicker = Boolean(
     trimmed && (hasWeirdPunctuation || isSingleAllDigitToken || isOverlongUnverified)
@@ -427,14 +462,14 @@ function classifyInvariantBracket(id: string, score: number): {
     }
     if (s >= 0.8) {
       return {
-        bracketRange: '0.80–0.95',
-        bracketSummary: 'Fair-launch PoW tempered by pool template concentration (>50%) or fork/self-mine events.'
+        bracketRange: '0.80–0.98',
+        bracketSummary: 'Fair-launch PoW tempered by pool concentration (>50%) OR sovereign 0-premine BlockDAG L2 along carrier curve (<=0.98).'
       };
     }
     if (s >= 0.45) {
       return {
-        bracketRange: '0.45–0.75',
-        bracketSummary: '0-premint overlay or LSP channel mesh with off-chain routing/indexer hub concentration.'
+        bracketRange: '0.45–0.76',
+        bracketSummary: 'Sequential-carrier L2 curve (<=0.76), AuxPoW pool coupling (<=0.75), or 0-premint overlay / LSP channel hub concentration.'
       };
     }
     return {
@@ -446,49 +481,49 @@ function classifyInvariantBracket(id: string, score: number): {
     if (s >= 0.99) {
       return {
         bracketRange: '1.00',
-        bracketSummary: '100% untaxed, algorithm-dominant dedicated-ASIC PoW under deterministic hard cap.'
+        bracketSummary: '100% untaxed, algorithm-dominant dedicated-ASIC L1 PoW under deterministic hard cap.'
       };
     }
     if (s >= 0.76) {
       return {
-        bracketRange: '0.80–0.95',
-        bracketSummary: 'Crust metal extraction/byproduct mining OR untaxed PoW with tail emission / rentable CPU / AuxPoW.'
+        bracketRange: '0.80–0.98',
+        bracketSummary: 'Crust metal smelting, untaxed primary parent PoW, OR sovereign native-coin L2 along A+/B+ carrier curve (<=0.98 KAS, <=0.80 BTC).'
       };
     }
     if (s >= 0.55) {
       return {
         bracketRange: '0.55–0.75',
-        bracketSummary: 'Untaxed fair-launch PoW holding <5% minority share of a shared ASIC fleet.'
+        bracketSummary: 'Untaxed standalone fair-launch PoW holding <5% minority ASIC share or C+/B carrier-curve native L2.'
       };
     }
     if (s >= 0.1) {
       return {
-        bracketRange: '0.10–0.35',
-        bracketSummary: 'Energy-arbitraged premine/taxed PoW OR 0-Joule overlay anchored to an L1 PoW carrier.'
+        bracketRange: '0.10–0.45',
+        bracketSummary: '0-marginal-Joule AuxPoW merged-mined chain, inscription token (<=0.45), channel overlay (<=0.35), or premine/taxed PoW.'
       };
     }
     return {
       bracketRange: '0.00',
-      bracketSummary: '0-Joule PoS, DPoS, PoH, PoA, or single-sequencer consensus (auto-triggers Grade F).'
+      bracketSummary: '0-Joule PoS, DPoS, PoH, PoA, Grade-F carrier overlay, or single-sequencer consensus (auto-triggers Grade F).'
     };
   }
   if (id === '03') {
     if (s >= 0.99) {
       return {
         bracketRange: '1.00',
-        bracketSummary: 'Dominant cumulative PoW heat wall + trustless Genesis/PoPoW sync + plaintext supply auditability.'
+        bracketSummary: 'Dominant cumulative PoW heat wall + trustless Genesis/NiPoPoW pruning-point snapshot sync + plaintext supply.'
       };
     }
     if (s >= 0.75) {
       return {
-        bracketRange: '0.75–0.90',
-        bracketSummary: 'Nuclear isotope stability, L1-sequenced rollup DA, or PoW with cut-through / opaque commitments.'
+        bracketRange: '0.75–0.98',
+        bracketSummary: 'Sovereign BlockDAG L2 w/ PoW-verified archival/pruning-point snapshots (<=0.98), nuclear stability, or cut-through PoW.'
       };
     }
     if (s >= 0.5) {
       return {
         bracketRange: '0.50–0.70',
-        bracketSummary: 'PoW with >51% reorg history, subjective rolling checkpoints, indexers, or online watchtowers.'
+        bracketSummary: 'PoW with >51% reorg history, AuxPoW coinbase Merkle coupling, off-chain indexers, or online watchtowers.'
       };
     }
     if (s >= 0.25) {
@@ -499,26 +534,26 @@ function classifyInvariantBracket(id: string, score: number): {
     }
     return {
       bracketRange: '0.00',
-      bracketSummary: 'Weightless PoS signatures, Weak Subjectivity checkpoints, or rolling cloud S3 pruning.'
+      bracketSummary: 'Weightless PoS signatures, Weak Subjectivity checkpoints, or unanchored cloud S3 snapshots lacking PoW proofs.'
     };
   }
   if (id === '04') {
     if (s >= 0.85) {
       return {
         bracketRange: '0.85–1.00',
-        bracketSummary: 'Per-block DAA PoW BlockDAG surviving cuts and weaving/resolving within bounded merge rules.'
+        bracketSummary: 'Per-block DAA PoW BlockDAG (1.00 L1; <=0.98 sovereign Kaspa L2 w/ Blue-Work merge & P2P archival snapshot sync).'
       };
     }
     if (s >= 0.55) {
       return {
         bracketRange: '0.55–0.75',
-        bracketSummary: 'Linear PoW (pre-cut UTXOs survive; epoch lag before nChainWork reorg) or offline bearer bullion.'
+        bracketSummary: 'Linear PoW (pre-cut UTXOs survive; epoch lag before nChainWork reorg), dual-boundary DAG overlay, or bearer bullion.'
       };
     }
     if (s >= 0.35) {
       return {
         bracketRange: '0.35–0.54',
-        bracketSummary: 'Linear PoW w/ decoy poisoning, rolling checkpoints splitting >2h cuts, or HTLC Flood & Loot.'
+        bracketSummary: 'Sequential-carrier overlay curve (<=0.52 BTC), AuxPoW (<=0.50), decoy poisoning, checkpoint splits, or HTLC congestion.'
       };
     }
     if (s >= 0.15) {
@@ -529,20 +564,20 @@ function classifyInvariantBracket(id: string, score: number): {
     }
     return {
       bracketRange: '0.00',
-      bracketSummary: 'BFT/PoS/FBA quorum halts at 25%–33.4% partition split or chronic peacetime cluster outages.'
+      bracketSummary: 'BFT/PoS/FBA quorum halts at 25%–33.4% partition split, Grade-F carrier overlay, or chronic cluster outages.'
     };
   }
   if (id === '05') {
     if (s >= 0.99) {
       return {
         bracketRange: '1.00',
-        bracketSummary: 'Stateless parallel Extended UTXO + native L1 covenants/ZK at sub-second BlockDAG cadence.'
+        bracketSummary: 'Native L1 stateless parallel Extended UTXO + covenants/ZK at sub-second BlockDAG cadence.'
       };
     }
     if (s >= 0.75) {
       return {
-        bracketRange: '0.75–0.90',
-        bracketSummary: 'Stateless UTXO with expressive L1 covenants & tokens on a sequential block timer.'
+        bracketRange: '0.75–0.98',
+        bracketSummary: 'Sovereign BlockDAG ZK/vProg/covenant L2 pruning witness behind PoW state roots (<=0.98) or L1 covenant UTXO chain.'
       };
     }
     if (s >= 0.5) {
@@ -554,7 +589,7 @@ function classifyInvariantBracket(id: string, score: number): {
     if (s >= 0.2) {
       return {
         bracketRange: '0.20–0.49',
-        bracketSummary: 'Unpruneable stealth/nullifier bloat, stateful liquidity channels, or shared-account EVM over PoW.'
+        bracketSummary: 'Sequential-carrier L2 topology (<=0.48), AuxPoW UTXO, stateful liquidity channels, or shared-account EVM over PoW.'
       };
     }
     return {
@@ -565,13 +600,13 @@ function classifyInvariantBracket(id: string, score: number): {
   if (s >= 0.95) {
     return {
       bracketRange: '0.95–1.00',
-      bracketSummary: 'Native L1 >=10 BPS parallel PoW BlockDAG incorporating 100% of honest hash work (M = 1.0).'
+      bracketSummary: 'Native L1 >=10 BPS parallel PoW BlockDAG (M = 1.0) or sovereign single-pass A+ BlockDAG L2 (<=0.98).'
     };
   }
   if (s >= 0.5) {
     return {
-      bracketRange: '0.50–0.85',
-      bracketSummary: 'Native L1 1–9 BPS parallel PoW BlockDAG (M ~ 1.0).'
+      bracketRange: '0.50–0.94',
+      bracketSummary: 'Native L1 1–9 BPS PoW BlockDAG (M ~ 1.0) or sovereign sub-second batched ZK/covenant BlockDAG L2.'
     };
   }
   if (s >= 0.35) {
@@ -583,18 +618,18 @@ function classifyInvariantBracket(id: string, score: number): {
   if (s >= 0.2) {
     return {
       bracketRange: '0.20–0.30',
-      bracketSummary: '20-min spend-locked sequential PoW, throttled 600s ~7 TPS chain, or commit/reveal DAG overlay.'
+      bracketSummary: '20-min spend-locked sequential PoW, throttled 600s ~7 TPS chain, or 2-tx commit/reveal DAG inscription overlay.'
     };
   }
   if (s >= 0.05) {
     return {
       bracketRange: '0.05–0.18',
-      bracketSummary: 'Carrier-subordinated off-chain channel/rollup (M_overlay < M_L1 < 1.0) or physical bullion freight.'
+      bracketSummary: 'Sequential-carrier overlay curve (<=0.16 BTC), AuxPoW merged-mined chain, off-chain channel (M_overlay < M_L1 < 1.0), or bullion freight.'
     };
   }
   return {
     bracketRange: '0.00',
-    bracketSummary: 'Standalone 0-Joule PoS/DPoS/PoA/sequencer cluster (M = 0 thermodynamic work).'
+    bracketSummary: 'Standalone 0-Joule PoS/DPoS/PoA/sequencer cluster or Grade-F carrier overlay (M = 0 thermodynamic work).'
   };
 }
 
@@ -726,19 +761,50 @@ export function getAuditRevisionAnalysis(
           : 'Any network finalizing blocks via 0-Joule stake voting remains locked at Cost Floor = 0.00 and Terminal Grade F under Conservation of Energy—software optimizations cannot overcome E = 0.'
       }
     ];
-  } else if (isEcosystemOverlayAudit(audit)) {
+  } else if (
+    tk === 'DOGE' ||
+    isAuxPowMergedMinedAsset(audit?.name, audit?.architecture, tk)
+  ) {
     triggers = [
+      {
+        direction: 'MONITOR',
+        invariantId: '02',
+        condition:
+          'AuxPoW Carrier Subordination Law: stamping CAuxPow coinbase proofs from parent-carrier templates expends 0.00 marginal Joules, capping Cost Floor inside 0.10–0.35 (<= 0.25 under uncapped perpetual 10,000 DOGE/min dilution) and keeping auxiliary chains strictly below their parent L1 carrier.'
+      },
+      {
+        direction: 'UPGRADE',
+        invariantId: '02',
+        condition:
+          'Only hardforking off CAuxPow merged mining onto standalone dedicated Proof-of-Work and replacing uncapped linear inflation with a deterministic supply bound can lift an auxiliary chain out of Carrier Subordination.'
+      },
       {
         direction: 'MONITOR',
         invariantId: '06',
         condition:
-          'Carrier-Subordinated Velocity Law enforces M_overlay < M_L1: an L2/channel overlay cannot surpass its base L1 PoW carrier regardless of off-chain TPS claims.'
+          'Carrier-Subordinated Velocity enforces M_aux < M_carrier < 1.0: auxiliary merged-mined headers cannot outscore their parent PoW carrier on Velocity, Immutability, or Cost Floor.'
+      }
+    ];
+  } else if (isEcosystemOverlayAudit(audit)) {
+    const parentTk = resolveParentCarrierTicker(audit);
+    const curve = computeCarrierSubordinationCurve(parentTk, {
+      timelineYear: audit?.auditedAtTimelineYear,
+      fallbackConsensusFamily: audit?.consensusFamily
+    });
+    const isKaspaCarrier =
+      curve.carrierTicker === 'KAS' || audit?.consensusFamily === 'BLOCKDAG_POW';
+    triggers = [
+      {
+        direction: 'MONITOR',
+        invariantId: '06',
+        condition: `Curve-Based Carrier Subordination Law enforces M_overlay <= η(G_L1)·M_L1 (M_overlay < M_L1): atop ${curve.carrierTicker} (${curve.carrierGrade}, η = ${curve.retentionFactor.toFixed(2)}), a sovereign L2 scales up to ${curve.maxTotalScore.toFixed(2)} / 6.00 (${curve.maxGrade}) without arbitrary non-L1 penalties while remaining bounded below its base L1 carrier.`
       },
       {
-        direction: 'UPGRADE',
+        direction: isKaspaCarrier ? 'MONITOR' : 'UPGRADE',
         invariantId: '03',
-        condition:
-          'Replacing PoS bridge attesters / off-chain indexers with pure L1 ZK verification + KIP-21 L1 sequencing lifts Immutability toward 0.95.'
+        condition: isKaspaCarrier
+          ? 'Kaspa 10+ BPS Optional Archival Finality Law: bootstrapping via PoW-anchored archival/pruning-point state snapshots before syncing to the DAG is cryptographically verified and never penalized; replacing any off-chain indexers or PoS bridge attesters with pure L1 ZK/covenant verification lifts Immutability up to 0.98.'
+          : 'Migrating from off-chain watchtowers / PoS attesters to pure L1 ZK validity proofs or an A+ 10+ BPS BlockDAG carrier lifts the overlay ceiling along η(G_L1).'
       }
     ];
   } else {

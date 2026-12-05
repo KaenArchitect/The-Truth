@@ -341,6 +341,9 @@ export function attachHistoricalAuditToBaseline(
     return {
       ...incomingAudit,
       auditedAtTimelineYear: 'PRESENT',
+      ...(incomingAudit.whitepaperSource || existingRoot?.whitepaperSource
+        ? { whitepaperSource: incomingAudit.whitepaperSource || existingRoot?.whitepaperSource }
+        : {}),
       queryAliases: Array.from(
         new Set([
           ...(existingRoot?.queryAliases || []),
@@ -377,6 +380,9 @@ export function attachHistoricalAuditToBaseline(
       historicalSnapshots: mergedSnaps,
       lastFreshAuditAt: incomingAudit.lastFreshAuditAt || existingRoot.lastFreshAuditAt,
       freshSources: mergedSources.slice(0, 12),
+      ...(incomingAudit.whitepaperSource || existingRoot.whitepaperSource
+        ? { whitepaperSource: incomingAudit.whitepaperSource || existingRoot.whitepaperSource }
+        : {}),
       isArchived: true,
       archivedAtMs: Date.now(),
       archiveRevision:
@@ -398,6 +404,9 @@ export function attachHistoricalAuditToBaseline(
     ...incomingAudit,
     auditedAtTimelineYear: year,
     historicalSnapshots: mergedSnaps,
+    ...(incomingAudit.whitepaperSource || existingRoot?.whitepaperSource
+      ? { whitepaperSource: incomingAudit.whitepaperSource || existingRoot?.whitepaperSource }
+      : {}),
     queryAliases: Array.from(
       new Set([
         ...(existingRoot?.queryAliases || []),

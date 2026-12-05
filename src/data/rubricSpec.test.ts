@@ -10,6 +10,7 @@ import {
   canonicalizeAuditsCollection,
   clampSingleInvariantByPhysics,
   coerceDisplayText,
+  computeCarrierSubordinationCurve,
   computeRunningAuditAccent,
   deriveGradeFromTotal,
   enforceEnergyArbitrageLawOnAudit,
@@ -19,11 +20,14 @@ import {
   getHarmonizedScoreStyle,
   getScoreStyle,
   inspectStreamedAuditProgress,
+  hasUncappedPerpetualDilution,
+  isAuxPowMergedMinedAsset,
   isInvariantVoidUnanchored,
   isResponseTextTruncated,
   mergeHistoricalSnapshots,
   normalizeAuditPayload,
   resolveCanonicalAssetTicker,
+  resolveParentCarrierTicker,
   safeParseAuditJson,
   sanitizeAuditData,
   sanitizeInvLogsMap,
@@ -138,18 +142,36 @@ test('clampSingleInvariantByPhysics enforces carrier subordination across LN, IG
   assert.equal(clampSingleInvariantByPhysics(lnAudit, 3, 0.9), 0.5);
   assert.equal(clampSingleInvariantByPhysics(lnAudit, 4, 0.9), 0.45);
 
+  // Sovereign Kaspa L2 (01 > 0, no premine) scales along Kaspa's A+ carrier curve (η = 0.98 -> max 0.98 per invariant)
+  const sovereignKaspaL2 = makeDummyAudit(
+    {
+      ticker: 'STATIC',
+      name: 'Static Protocol',
+      consensusFamily: 'BLOCKDAG_POW',
+      architecture: 'Kaspa Sovereign Layer-2 Based Rollup • Mandatory PoW Archival Snapshot Sync',
+      isUpperLayerOverlayOrChannel: true
+    },
+    [0.9, 0.88, 0.92, 0.9, 0.9, 0.88]
+  );
+  assert.equal(clampSingleInvariantByPhysics(sovereignKaspaL2, 5, 0.95), 0.95);
+  assert.equal(clampSingleInvariantByPhysics(sovereignKaspaL2, 5, 1.0), 0.98);
+  assert.equal(clampSingleInvariantByPhysics(sovereignKaspaL2, 2, 1.0), 0.98);
+  assert.equal(clampSingleInvariantByPhysics(sovereignKaspaL2, 3, 1.0), 0.98);
+
+  // Premined Kaspa L2 (IGRA: 01 = 0, genesis premine) stays tightly clamped on Cost Floor <= 0.15 and Sovereignty = 0
   const igraAudit = makeDummyAudit(
     {
       ticker: 'IGRA',
       name: 'Igra Network',
       consensusFamily: 'BLOCKDAG_POW',
-      architecture: 'Kaspa Layer-2 Based EVM Rollup'
+      architecture: 'Kaspa Layer-2 Based EVM Rollup (10B Premine)',
+      isUpperLayerOverlayOrChannel: true
     },
-    [0.65, 0.3, 0.8, 0.75, 0.3, 0.15]
+    [0, 0.15, 0.8, 0.75, 0.4, 0.2]
   );
-  assert.equal(clampSingleInvariantByPhysics(igraAudit, 5, 0.8), 0.2);
-  assert.equal(clampSingleInvariantByPhysics(igraAudit, 2, 0.95), 0.85);
-  assert.equal(clampSingleInvariantByPhysics(igraAudit, 3, 0.95), 0.9);
+  assert.equal(clampSingleInvariantByPhysics(igraAudit, 0, 0.9, { hasGenesisPremineOrVcOrIco: true }), 0);
+  assert.equal(clampSingleInvariantByPhysics(igraAudit, 1, 0.9, { hasGenesisPremineOrVcOrIco: true }), 0.15);
+  assert.equal(clampSingleInvariantByPhysics(igraAudit, 5, 1.0, { hasGenesisPremineOrVcOrIco: true }), 0.98);
 
   const goldAudit = makeDummyAudit(
     {
@@ -818,5 +840,271 @@ test('isInvariantVoidUnanchored and PRELOADED_AUDITS historicalSnapshots cover E
   assert.ok(enriched?.[0]?.invariants['01']?.geniusParagraph);
   assert.ok((enriched?.[0]?.invariants['01']?.receipts?.length ?? 0) >= 3);
 });
+
+test('AuxPoW Paradox Guard: merged-mined PoW (DOGE, NMC, ELA, FB, BEL) is strictly carrier-subordinated below parent LTC/BTC, XAU, and XMR across live pulls and stale Firestore caches', () => {
+  // 1. Primary parent PoW carriers NEVER get misclassified as AuxPoW even when their prose mentions AuxPoW
+  assert.equal(isAuxPowMergedMinedAsset(PRELOADED_AUDITS.LTC.name, PRELOADED_AUDITS.LTC.architecture, 'LTC'), false);
+  assert.equal(isAuxPowMergedMinedAsset(PRELOADED_AUDITS.BTC.name, PRELOADED_AUDITS.BTC.architecture, 'BTC'), false);
+  assert.equal(isAuxPowMergedMinedAsset(PRELOADED_AUDITS.XMR.name, PRELOADED_AUDITS.XMR.architecture, 'XMR'), false);
+  assert.equal(PRELOADED_AUDITS.LTC.isUpperLayerOverlayOrChannel, undefined);
+  assert.equal(PRELOADED_AUDITS.BTC.isUpperLayerOverlayOrChannel, undefined);
+  assert.equal(PRELOADED_AUDITS.XMR.isUpperLayerOverlayOrChannel, undefined);
+
+  // 2. Auxiliary merged-mined chains ARE detected & resolved to their parent carrier
+  assert.equal(isAuxPowMergedMinedAsset('Dogecoin', 'Scrypt AuxPoW Merged-Mined', 'DOGE'), true);
+  assert.equal(isAuxPowMergedMinedAsset('Dogecoin (2013 Genesis)', 'Standalone Luckycoin Scrypt', 'DOGE', undefined, '2013'), false);
+  assert.equal(isAuxPowMergedMinedAsset('Namecoin', 'SHA-256d AuxPoW', 'NMC'), true);
+  assert.equal(resolveParentCarrierTicker(PRELOADED_AUDITS.DOGE), 'LTC');
+  assert.equal(hasUncappedPerpetualDilution(PRELOADED_AUDITS.DOGE), true);
+
+  // 3. Reproduce exact stale Firestore DOGE bug (4.23 B with 0.78 Cost Floor & 0.85 Immutability > challenged LTC 3.85 C+)
+  const staleFirestoreDoge = makeDummyAudit(
+    {
+      ticker: 'DOGE',
+      name: 'Dogecoin',
+      consensusFamily: 'LINEAR_POW',
+      isUpperLayerOverlayOrChannel: false,
+      architecture: 'Scrypt AuxPoW Merged-Mined with Litecoin • 10,000 DOGE/min Uncapped Tail',
+      grade: 'B',
+      totalScore: 4.23,
+      archiveRevision: 9,
+      lastFreshAuditAt: '10:15 AM',
+      conclusion:
+        'Dogecoin scores 4.23 out of 6.00 (01: 0.85, 02: 0.78, 03: 0.85, 04: 0.70, 05: 0.65, 06: 0.40), earning a compliance grade of B.'
+    },
+    [0.85, 0.78, 0.85, 0.7, 0.65, 0.4]
+  );
+
+  const clampedDoge = enforceEnergyArbitrageLawOnAudit(staleFirestoreDoge);
+  assert.equal(clampedDoge.isUpperLayerOverlayOrChannel, true);
+  assert.equal(clampedDoge.legacyUnsubordinatedClamp, true);
+  assert.ok(clampedDoge.invariants[0].score <= 0.75, 'Sovereignty clamped <= 0.75');
+  assert.ok(clampedDoge.invariants[1].score <= 0.25, 'Uncapped AuxPoW Cost Floor clamped <= 0.25');
+  assert.ok(clampedDoge.invariants[2].score <= 0.6, 'AuxPoW Immutability clamped <= 0.60');
+  assert.ok(clampedDoge.invariants[3].score <= 0.5, 'AuxPoW Availability clamped <= 0.50');
+  assert.ok(clampedDoge.invariants[4].score <= 0.45, 'AuxPoW State Topology clamped <= 0.45');
+  assert.ok(clampedDoge.invariants[5].score <= 0.18, 'AuxPoW Velocity clamped <= 0.18');
+  assert.equal(clampedDoge.grade, 'C-');
+  assert.ok(clampedDoge.totalScore < 3.0);
+  assert.ok(!clampedDoge.conclusion.includes('4.23'), 'Stale inline 4.23 score reconciled');
+  assert.ok(!/grade of B\b/.test(clampedDoge.conclusion), 'Stale inline Grade B reconciled');
+
+  // 4. Canonicalize full collection with challenged LTC (3.85 C+) + stale Firestore DOGE (4.23 B):
+  // Clean deterministic PRELOADED_AUDITS.DOGE (2.50 C-) wins over legacyUnsubordinatedClamp doc,
+  // and DOGE stays strictly below LTC (3.85), XMR (3.50), and XAU (4.10) on totalScore AND every invariant vs LTC!
+  const challengedLtc = makeDummyAudit(
+    {
+      ...PRELOADED_AUDITS.LTC,
+      grade: 'C+',
+      totalScore: 3.85,
+      archiveRevision: 4,
+      lastFreshAuditAt: '11:00 AM'
+    },
+    [0.85, 0.85, 0.75, 0.55, 0.55, 0.3]
+  );
+
+  const canonical = canonicalizeAuditsCollection({
+    ...PRELOADED_AUDITS,
+    LTC: challengedLtc,
+    DOGE_REMOTE: staleFirestoreDoge
+  });
+
+  assert.equal(canonical.DOGE.isUpperLayerOverlayOrChannel, true);
+  assert.equal(canonical.DOGE.totalScore, 2.5);
+  assert.equal(canonical.DOGE.grade, 'C-');
+  assert.ok(canonical.DOGE.totalScore < canonical.XMR.totalScore, 'DOGE (2.50) < XMR (3.50)');
+  assert.ok(canonical.DOGE.totalScore < canonical.LTC.totalScore, 'DOGE (2.50) < challenged LTC (3.85)');
+  assert.ok(canonical.DOGE.totalScore < canonical.XAU.totalScore, 'DOGE (2.50) < XAU (4.10)');
+  for (let i = 0; i < 6; i++) {
+    assert.ok(
+      canonical.DOGE.invariants[i].score < canonical.LTC.invariants[i].score,
+      `DOGE Invariant 0${i + 1} (${canonical.DOGE.invariants[i].score}) must be strictly < parent LTC (${canonical.LTC.invariants[i].score})`
+    );
+  }
+
+  // 5. Cross-asset subordination also clamps custom non-preloaded AuxPoW (e.g. Namecoin NMC on BTC)
+  const inflatedNmc = makeDummyAudit(
+    {
+      ticker: 'NMC',
+      name: 'Namecoin',
+      consensusFamily: 'LINEAR_POW',
+      architecture: 'SHA-256d AuxPoW Merged-Mined with Bitcoin (21M Cap)',
+      isCustom: true
+    },
+    [0.9, 0.85, 0.85, 0.7, 0.65, 0.25]
+  );
+  const withNmc = canonicalizeAuditsCollection({
+    BTC: PRELOADED_AUDITS.BTC,
+    NMC: inflatedNmc
+  });
+  assert.equal(withNmc.NMC.isUpperLayerOverlayOrChannel, true);
+  assert.ok(withNmc.NMC.invariants[1].score <= 0.35, 'Capped AuxPoW Cost Floor <= 0.35');
+  assert.ok(withNmc.NMC.invariants[5].score < withNmc.BTC.invariants[5].score, 'M_NMC < M_BTC');
+  assert.ok(withNmc.NMC.totalScore < withNmc.BTC.totalScore);
+
+  // 6. Single-invariant challenge clamp rejects attempts to inflate DOGE Cost Floor or Immutability
+  assert.equal(clampSingleInvariantByPhysics(canonical.DOGE, 1, 0.85), 0.25);
+  assert.equal(clampSingleInvariantByPhysics(canonical.DOGE, 2, 0.85), 0.6);
+  assert.equal(clampSingleInvariantByPhysics(canonical.DOGE, 5, 0.4), 0.18);
+});
+
+test('Curve-Based Carrier Subordination scales sovereign L2 ceilings by L1 grade while preserving Kaspa archival snapshot scores and sub-class caps', () => {
+  // 1. Verify monotonic carrier grade curve across KAS (A+), KAS 2024 (A+), BTC (B+), LTC (B), XMR (C+), ZEC (D-), and ETH/SOL (F)
+  const kasCurve = computeCarrierSubordinationCurve(PRELOADED_AUDITS.KAS);
+  assert.equal(kasCurve.carrierGrade, 'A+');
+  assert.equal(kasCurve.retentionFactor, 0.98);
+  assert.deepEqual(kasCurve.invariantCeilings, [0.98, 0.98, 0.98, 0.98, 0.98, 0.98]);
+  assert.equal(kasCurve.maxTotalScore, 5.88);
+  assert.equal(kasCurve.maxGrade, 'A+');
+
+  const kas2024Curve = computeCarrierSubordinationCurve('KAS', { timelineYear: '2024' });
+  assert.equal(kas2024Curve.carrierGrade, 'A+');
+  assert.ok(kas2024Curve.maxTotalScore >= 5.3 && kas2024Curve.maxTotalScore < 5.75);
+  assert.equal(kas2024Curve.maxGrade, 'A');
+
+  const btcCurve = computeCarrierSubordinationCurve(PRELOADED_AUDITS.BTC);
+  assert.equal(btcCurve.carrierGrade, 'B+');
+  assert.ok(Math.abs(btcCurve.retentionFactor - 0.803) < 0.01);
+  assert.deepEqual(btcCurve.invariantCeilings, [0.76, 0.8, 0.8, 0.52, 0.48, 0.16]);
+  assert.equal(btcCurve.maxTotalScore, 3.52);
+  assert.equal(btcCurve.maxGrade, 'C+');
+
+  const ltcCurve = computeCarrierSubordinationCurve(PRELOADED_AUDITS.LTC);
+  assert.equal(ltcCurve.carrierGrade, 'B');
+  assert.equal(ltcCurve.maxTotalScore, 3.23);
+  assert.equal(ltcCurve.maxGrade, 'C');
+
+  const xmrCurve = computeCarrierSubordinationCurve(PRELOADED_AUDITS.XMR);
+  assert.ok(xmrCurve.maxTotalScore >= 2.45 && xmrCurve.maxTotalScore <= 2.55);
+  assert.equal(xmrCurve.maxGrade, 'C-');
+
+  const zecCurve = computeCarrierSubordinationCurve(PRELOADED_AUDITS.ZEC);
+  assert.ok(zecCurve.maxTotalScore < 1.0);
+  assert.equal(zecCurve.maxGrade, 'F');
+
+  const ethCurve = computeCarrierSubordinationCurve(PRELOADED_AUDITS.ETH);
+  assert.equal(ethCurve.retentionFactor, 0);
+  assert.deepEqual(ethCurve.invariantCeilings, [0, 0, 0, 0, 0, 0]);
+  assert.equal(ethCurve.maxTotalScore, 0);
+  assert.equal(ethCurve.maxGrade, 'F');
+
+  // 2. Sovereign Kaspa L2 whitepaper ($STATIC) with mandatory PoW archival/pruning-point snapshot sync
+  // is classified as BLOCKDAG_POW (never misrouted to LINEAR_POW even if "Kaspa" is in receipts/conclusion)
+  // and earns Grade A (5.62 / 6.00) without unfair flat overlay penalties or archival snapshot deductions!
+  const staticWhitepaperPayload = {
+    ticker: '$STATIC',
+    name: 'STATIC Protocol',
+    consensusFamily: 'BLOCKDAG_POW',
+    isUpperLayerOverlayOrChannel: true,
+    hasGenesisPremineOrVcOrIco: false,
+    hasProtocolDevTaxOrKillSwitch: false,
+    carrierLayerOneVelocityCap: 1.0,
+    architecture: 'Sovereignzk-Execution Overlay • Mandatory Archival Snapshot Sync Before DAG Sync',
+    certainty: 'HIGH CERTAINTY',
+    conclusion:
+      'Evaluating STATIC Protocol through the GRADE evidence certainty framework yields a HIGH CERTAINTY rating anchored directly to $KAS 10 BPS Proof-of-Work BlockDAG finality.',
+    invariants: makeDummyInvariants([0.95, 0.92, 0.96, 0.95, 0.94, 0.9]).map((inv, idx) => ({
+      ...inv,
+      telemetry:
+        idx === 4
+          ? 'PoW-Verified Pruning-Point Archival Snapshot Before Live Kaspa DAG Sync • <32 GB UTXO Set'
+          : 'Settled on $KAS 10 BPS BlockDAG • Fair-Launch Sovereign Proof Verification',
+      receipts: ['Settled on Kaspa L1 ($KAS)', 'Mandatory Cryptographic Pruning-Point Snapshot Before DAG Sync']
+    }))
+  };
+
+  const normalizedStatic = normalizeAuditPayload(staticWhitepaperPayload, '$STATIC', 'STATIC', null);
+  assert.equal(normalizedStatic.consensusFamily, 'BLOCKDAG_POW');
+  assert.equal(normalizedStatic.isUpperLayerOverlayOrChannel, true);
+  assert.equal(normalizedStatic.totalScore, 5.62);
+  assert.equal(normalizedStatic.grade, 'A');
+  assert.deepEqual(
+    normalizedStatic.invariants.map((inv) => inv.score),
+    [0.95, 0.92, 0.96, 0.95, 0.94, 0.9]
+  );
+
+  // Even if proposed at [1, 1, 1, 1, 1, 1], sovereign Kaspa L2 clamps cleanly to [0.98×6] = 5.88 (A+), strictly < KAS 6.00
+  const maxedStatic = normalizeAuditPayload(
+    {
+      ...staticWhitepaperPayload,
+      invariants: staticWhitepaperPayload.invariants.map((inv) => ({ ...inv, score: 1.0 }))
+    },
+    '$STATIC',
+    'STATIC',
+    null
+  );
+  assert.deepEqual(
+    maxedStatic.invariants.map((inv) => inv.score),
+    [0.98, 0.98, 0.98, 0.98, 0.98, 0.98]
+  );
+  assert.equal(maxedStatic.totalScore, 5.88);
+  assert.equal(maxedStatic.grade, 'A+');
+  assert.ok(maxedStatic.totalScore < PRELOADED_AUDITS.KAS.totalScore);
+
+  // 3. Sovereign Bitcoin L2 clamps along Bitcoin's B+ curve (max 3.52 C+)
+  const sovereignBtcL2 = normalizeAuditPayload(
+    {
+      ticker: 'CITREA',
+      name: 'Citrea Sovereign BTC ZK Rollup',
+      consensusFamily: 'LINEAR_POW',
+      isUpperLayerOverlayOrChannel: true,
+      hasGenesisPremineOrVcOrIco: false,
+      hasProtocolDevTaxOrKillSwitch: false,
+      carrierLayerOneVelocityCap: 0.2,
+      architecture: 'Fair-Launch Sovereign ZK Rollup Settled on Bitcoin L1',
+      certainty: 'MODERATE CERTAINTY',
+      conclusion: 'Settled on Bitcoin SHA-256d Layer-1.',
+      invariants: makeDummyInvariants([0.95, 0.95, 0.95, 0.95, 0.95, 0.95])
+    },
+    'CITREA',
+    'CITREA',
+    null
+  );
+  assert.deepEqual(
+    sovereignBtcL2.invariants.map((inv) => inv.score),
+    [0.76, 0.8, 0.8, 0.52, 0.48, 0.16]
+  );
+  assert.equal(sovereignBtcL2.totalScore, 3.52);
+  assert.equal(sovereignBtcL2.grade, 'C+');
+
+  // 4. Overlay on E=0 PoS carrier (ETH/SOL) zeroes out completely (0.00 F)
+  const ethOverlay = normalizeAuditPayload(
+    {
+      ticker: 'ARB',
+      name: 'Arbitrum One',
+      consensusFamily: 'ZERO_JOULE_BFT',
+      isUpperLayerOverlayOrChannel: true,
+      architecture: 'Optimistic Rollup Settled on Ethereum PoS',
+      certainty: 'HIGH CERTAINTY',
+      conclusion: 'Settled on Ethereum Beacon Chain.',
+      invariants: makeDummyInvariants([0.5, 0.4, 0.5, 0.5, 0.5, 0.5])
+    },
+    'ARB',
+    'ARB',
+    null
+  );
+  assert.equal(ethOverlay.totalScore, 0);
+  assert.equal(ethOverlay.grade, 'F');
+
+  // 5. Canonicalize full archive preserves preloaded sub-classes without regression:
+  // KAS = 6.00 A+, GEEK (inscription) = 2.55 C-, DOGE (AuxPoW) = 2.50 C-, LN (channel) = 2.35 C-, IGRA (premined L2) = 2.30 D+
+  const canonicalArchive = canonicalizeAuditsCollection({
+    ...PRELOADED_AUDITS,
+    STATIC: normalizedStatic
+  });
+  assert.equal(canonicalArchive.KAS.totalScore, 6.0);
+  assert.equal(canonicalArchive.KAS.grade, 'A+');
+  assert.equal(canonicalArchive.STATIC.totalScore, 5.62);
+  assert.equal(canonicalArchive.STATIC.grade, 'A');
+  assert.equal(canonicalArchive.GEEK.totalScore, 2.55);
+  assert.equal(canonicalArchive.GEEK.grade, 'C-');
+  assert.equal(canonicalArchive.DOGE.totalScore, 2.5);
+  assert.equal(canonicalArchive.DOGE.grade, 'C-');
+  assert.equal(canonicalArchive.LN.totalScore, 2.35);
+  assert.equal(canonicalArchive.LN.grade, 'C-');
+  assert.equal(canonicalArchive.IGRA.totalScore, 2.3);
+  assert.equal(canonicalArchive.IGRA.grade, 'D+');
+});
+
 
 

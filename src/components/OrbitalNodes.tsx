@@ -105,17 +105,17 @@ function fmtWaveCoord(v: number): string {
     : `${whole}.${frac}`;
 }
 
-export const MINI_LUT_MAIN = createWaveLut(40, 6, 3, 9);
-export const MINI_LUT_ECHO = createWaveLut(36, 6, 4, 8);
-export const MINI_LUT_INNER = createWaveLut(36, 6, 3, 12);
+export const MINI_LUT_MAIN = createWaveLut(32, 6, 3, 9);
+export const MINI_LUT_ECHO = createWaveLut(28, 6, 4, 8);
+export const MINI_LUT_INNER = createWaveLut(28, 6, 3, 12);
 
-export const NUCLEUS_LUT_MAIN = createWaveLut(84, 6, 3, 9);
-export const NUCLEUS_LUT_ECHO = createWaveLut(76, 6, 4, 8);
-export const NUCLEUS_LUT_INNER = createWaveLut(72, 6, 3, 12);
+export const NUCLEUS_LUT_MAIN = createWaveLut(64, 6, 3, 9);
+export const NUCLEUS_LUT_ECHO = createWaveLut(56, 6, 4, 8);
+export const NUCLEUS_LUT_INNER = createWaveLut(52, 6, 3, 12);
 
-export const SAT_LUT_MAIN = createWaveLut(56, 5, 3, 8);
-export const SAT_LUT_ECHO = createWaveLut(48, 5, 4, 7);
-export const SAT_LUT_INNER = createWaveLut(48, 5, 3, 10);
+export const SAT_LUT_MAIN = createWaveLut(40, 5, 3, 8);
+export const SAT_LUT_ECHO = createWaveLut(34, 5, 4, 7);
+export const SAT_LUT_INNER = createWaveLut(32, 5, 3, 10);
 
 export function buildFastWavePath(
   lut: WaveLut,
@@ -191,6 +191,7 @@ export const DEFAULT_SAT_INNER_D = buildFastWavePath(SAT_LUT_INNER, 70, 70, 39, 
 interface WaveSubscriberEntry {
   cb: (dt: number) => void;
   minIntervalMs: number;
+  nominalStepMs: number;
   lastCall: number;
 }
 
@@ -198,7 +199,6 @@ const waveSubscribers = new Set<WaveSubscriberEntry>();
 let sharedWaveRafId: number | null = null;
 let sharedWavePaused = false;
 let sharedWaveTutorialHold = false;
-let lastSharedFrameMs = 0;
 
 let reducedMotionMql: MediaQueryList | null = null;
 let reducedMotionActive = false;
@@ -226,6 +226,9 @@ function isReducedMotionPreferred(): boolean {
   return reducedMotionActive;
 }
 
+let lastWaveLoopNow = 0;
+let emaWaveLoopGapMs = 16.7;
+
 function runSharedWaveLoop(now: number): void {
   if (
     waveSubscribers.size === 0 ||
@@ -235,15 +238,27 @@ function runSharedWaveLoop(now: number): void {
     (typeof document !== 'undefined' && document.hidden)
   ) {
     sharedWaveRafId = null;
+    lastWaveLoopNow = 0;
     return;
   }
-  const dt = lastSharedFrameMs ? Math.min(2.2, (now - lastSharedFrameMs) / 16.667) : 1;
-  lastSharedFrameMs = now;
+
+  if (lastWaveLoopNow > 0) {
+    const gap = Math.min(120, Math.max(4, now - lastWaveLoopNow));
+    emaWaveLoopGapMs = emaWaveLoopGapMs * 0.82 + gap * 0.18;
+  }
+  lastWaveLoopNow = now;
+
+  // Dynamic backpressure pacing: full target FPS on fast GPUs, clean step-down when ultra-wide/software raster saturates
+  const loadBackoffMs = emaWaveLoopGapMs > 28 ? Math.min(92, emaWaveLoopGapMs * 1.35) : 0;
 
   waveSubscribers.forEach((entry) => {
-    if (now - entry.lastCall >= entry.minIntervalMs) {
+    const elapsedMs = now - entry.lastCall;
+    const effectiveIntervalMs = Math.max(entry.minIntervalMs, loadBackoffMs);
+    if (entry.lastCall === 0 || elapsedMs >= effectiveIntervalMs) {
+      const stepDt =
+        entry.lastCall > 0 ? Math.min(2.2, elapsedMs / entry.nominalStepMs) : 1;
       entry.lastCall = now;
-      entry.cb(dt);
+      entry.cb(stepDt);
     }
   });
 
@@ -259,7 +274,7 @@ function ensureSharedWaveLoop(): void {
     waveSubscribers.size > 0 &&
     (typeof document === 'undefined' || !document.hidden)
   ) {
-    lastSharedFrameMs = 0;
+    lastWaveLoopNow = 0;
     sharedWaveRafId = requestAnimationFrame(runSharedWaveLoop);
   }
 }
@@ -276,7 +291,11 @@ if (typeof document !== 'undefined') {
 }
 
 export function subscribeSharedWave(cb: (dt: number) => void, fps = 30): () => void {
-  const entry: WaveSubscriberEntry = { cb, minIntervalMs: 1000 / fps, lastCall: 0 };
+  const clampedFps = Math.max(10, Math.min(60, fps));
+  const nominalStepMs = 1000 / clampedFps;
+  // 3.2ms VSync drift slack prevents 60Hz/120Hz boundary misses (e.g. 33.32ms < 33.33ms dropping 30fps to 20fps)
+  const minIntervalMs = clampedFps >= 55 ? 12 : Math.max(12, nominalStepMs - 3.2);
+  const entry: WaveSubscriberEntry = { cb, minIntervalMs, nominalStepMs, lastCall: 0 };
   waveSubscribers.add(entry);
   ensureSharedWaveLoop();
   return () => {
@@ -421,14 +440,17 @@ export const HarmonicProjectBubble = memo(function HarmonicProjectBubble({
         title={`${item.name} ($${item.ticker}) — Grade ${item.grade} (${formatScore(
           item.totalScore
         )}/6.0)`}
-        style={{ width: `${effectiveSize}px`, height: `${effectiveSize}px` }}
+        style={{
+          width: `${effectiveSize}px`,
+          height: `${effectiveSize}px`,
+          willChange: shouldAnimateWave && !isZeroFlat ? 'transform' : undefined
+        }}
         className={`relative rounded-full flex flex-col items-center justify-center text-center cursor-pointer select-none transition-transform duration-300 ease-out focus:outline-none ${
           isHighlighted ? 'scale-110 z-20' : 'opacity-90 hover:opacity-100 group-hover:scale-105 z-10'
         }`}
       >
         <svg
           viewBox="0 0 88 88"
-          shapeRendering="geometricPrecision"
           style={{
             left: `-${svgOutsetPx.toFixed(2)}px`,
             top: `-${svgOutsetPx.toFixed(2)}px`,
@@ -801,6 +823,7 @@ export const PinnedOrbitalNode = memo(function PinnedOrbitalNode({
         transform: `scale(${isExiting ? nodeScale * 0.76 : nodeScale})`,
         opacity: isExiting ? 0 : isFocused || localHovered ? 1 : 0.88,
         transformOrigin: 'center center',
+        willChange: Number(auditObj.totalScore) > 0 ? 'transform' : undefined,
         zIndex: isExiting ? 12 : localHovered ? 35 : isFocused ? 25 : 20,
         transition:
           'left 520ms cubic-bezier(0.20, 1.22, 0.32, 1), top 520ms cubic-bezier(0.20, 1.22, 0.32, 1), transform 460ms cubic-bezier(0.20, 1.22, 0.32, 1), opacity 340ms ease'
@@ -894,7 +917,6 @@ export const PinnedOrbitalNode = memo(function PinnedOrbitalNode({
 
               <svg
                 viewBox="0 0 140 140"
-                shapeRendering="geometricPrecision"
                 className="absolute inset-[-24px] w-[calc(100%+48px)] h-[calc(100%+48px)] pointer-events-none overflow-visible"
               >
                 <defs>
@@ -1006,7 +1028,6 @@ export const PinnedOrbitalNode = memo(function PinnedOrbitalNode({
           >
             <svg
               viewBox="0 0 280 280"
-              shapeRendering="geometricPrecision"
               className="absolute inset-[-34px] w-[calc(100%+68px)] h-[calc(100%+68px)] pointer-events-none overflow-visible"
             >
               <defs>
