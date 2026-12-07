@@ -190,10 +190,15 @@ service cloud.firestore {
 
     match /archived_audits/{tickerId} {
       allow get: if isValidTickerId(tickerId) &&
-        existing().isArchived == true &&
-        existing().ticker is string &&
-        existing().invariants is list &&
-        existing().invariants.size() == 6;
+        (
+          resource == null ||
+          (
+            existing().isArchived == true &&
+            existing().ticker is string &&
+            existing().invariants is list &&
+            existing().invariants.size() == 6
+          )
+        );
 
       allow list: if existing().isArchived == true;
 
@@ -246,9 +251,14 @@ service cloud.firestore {
 
     match /gains_cohorts/{cohortId} {
       allow get: if isValidCohortId(cohortId) &&
-        existing().isPublished == true &&
-        existing().passed is list &&
-        existing().failed is list;
+        (
+          resource == null ||
+          (
+            existing().isPublished == true &&
+            existing().passed is list &&
+            existing().failed is list
+          )
+        );
 
       allow list: if existing().isPublished == true;
 

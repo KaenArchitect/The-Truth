@@ -18,6 +18,7 @@ import {
 import {
   ALIAS_MAP,
   GRADING_RUBRIC_SPEC,
+  clampSingleInvariantByPhysics,
   enforceEnergyArbitrageLawOnAudit,
   formatScore,
   isResponseTextTruncated,
@@ -26,11 +27,23 @@ import {
   normalizeAuditPayload,
   resolveCanonicalAssetTicker,
   safeParseAuditJson,
+  sanitizeInvLogsMap,
   sortAuditTickersByGrade,
   type AuditData,
   type GroundingSource,
+  type InvariantLogEntry,
   type RawGeminiAuditPayload
 } from './src/data/rubricSpec.ts';
+import {
+  MAX_ARCHIVE_SYNC_BATCH_SIZE,
+  buildServerUpdatedAuditFromInvariantResult,
+  expandAuditsArchivedLogsToFlatMap,
+  hasCustomOrUpdatedArchiveState,
+  isSandboxExcludedFromSharedSync,
+  mergeTwoSharedAuditRecords,
+  normalizeArchiveTickerKey,
+  prepareAuditForSharedArchive
+} from './src/data/archiveSyncEngine.ts';
 import {
   DAILY_CHALLENGE_LIMIT,
   DAILY_NEW_FULL_PULL_LIMIT,
@@ -116,6 +129,8 @@ import {
 const PORT = Number(process.env.PORT) || 3000;
 const IS_PROD = process.env.NODE_ENV === 'production';
 const CACHE_FILE_PATH = '/tmp/truth_audit_cache.json';
+const WORKSPACE_CACHE_DIR = path.resolve(process.cwd(), '.cache');
+const WORKSPACE_CACHE_FILE_PATH = path.join(WORKSPACE_CACHE_DIR, 'truth_audit_cache.json');
 const PRELOADED_TICKER_SET_SERVER = new Set<string>(Object.keys(PRELOADED_AUDITS));
 const DAILY_QUOTA_FILE_PATH = '/tmp/truth_daily_pull_ledger.json';
 const DAILY_CHALLENGE_QUOTA_FILE_PATH = '/tmp/truth_daily_challenge_ledger.json';
@@ -144,7 +159,7 @@ function createGeminiClient(): GoogleGenAI {
 // ============================================================================
 const serverAuditCache = new Map<string, AuditData>();
 const serverAliasCache = new Map<string, string>();
-let serverCacheRevision = 1;
+let serverCacheRevision = Date.now();
 
 function normalizeLookupKey(raw: string): string {
   return String(raw || '')
@@ -154,31 +169,40 @@ function normalizeLookupKey(raw: string): string {
 }
 
 function indexAuditAliases(audit: AuditData): void {
+  if (!audit || isWhitepaperSandboxAudit(audit)) return;
   const enforced = enforceEnergyArbitrageLawOnAudit(audit);
   const tk = resolveCanonicalAssetTicker(enforced.ticker) || normalizeLookupKey(enforced.ticker);
   if (!tk) return;
-  const existing = serverAuditCache.get(tk) || PRELOADED_AUDITS[tk];
-  const mergedSnapshots = mergeHistoricalSnapshots(
-    enforced.historicalSnapshots,
-    existing?.historicalSnapshots
-  );
-  const normalizedAudit: AuditData = {
-    ...enforced,
-    ticker: tk,
-    ...(mergedSnapshots && mergedSnapshots.length > 0
-      ? { historicalSnapshots: mergedSnapshots }
-      : {})
-  };
-  serverAuditCache.set(tk, normalizedAudit);
+  const existing = serverAuditCache.get(tk);
+  const preloadedBase = PRELOADED_AUDITS[tk];
+  const mergedRecord = existing
+    ? mergeTwoSharedAuditRecords(existing, { ...enforced, ticker: tk }, preloadedBase)
+    : (() => {
+        const mergedSnapshots = mergeHistoricalSnapshots(
+          enforced.historicalSnapshots,
+          preloadedBase?.historicalSnapshots
+        );
+        const cleaned: AuditData = { ...enforced };
+        delete cleaned.whitepaperSource;
+        return {
+          ...cleaned,
+          ticker: tk,
+          ...(mergedSnapshots && mergedSnapshots.length > 0
+            ? { historicalSnapshots: mergedSnapshots }
+            : {})
+        };
+      })();
+
+  serverAuditCache.set(tk, mergedRecord);
   serverAliasCache.set(tk, tk);
   const origNorm = normalizeLookupKey(audit.ticker);
   if (origNorm && origNorm !== tk) {
     serverAliasCache.set(origNorm, tk);
   }
-  const nameNorm = normalizeLookupKey(normalizedAudit.name);
+  const nameNorm = normalizeLookupKey(mergedRecord.name);
   if (nameNorm) serverAliasCache.set(nameNorm, tk);
-  if (Array.isArray(normalizedAudit.queryAliases)) {
-    normalizedAudit.queryAliases.forEach((al) => {
+  if (Array.isArray(mergedRecord.queryAliases)) {
+    mergedRecord.queryAliases.forEach((al) => {
       const norm = normalizeLookupKey(al);
       if (norm) serverAliasCache.set(norm, tk);
     });
@@ -188,26 +212,28 @@ function indexAuditAliases(audit: AuditData): void {
 
 function hydrateServerCacheFromDisk(): void {
   Object.values(PRELOADED_AUDITS).forEach((item) => indexAuditAliases(item));
-  try {
-    if (fs.existsSync(CACHE_FILE_PATH)) {
-      const raw = fs.readFileSync(CACHE_FILE_PATH, 'utf8');
-      const parsed = JSON.parse(raw) as Record<string, AuditData>;
-      if (parsed && typeof parsed === 'object') {
-        Object.values(parsed).forEach((entry) => {
-          if (
-            entry &&
-            entry.ticker &&
-            !isWhitepaperSandboxAudit(entry) &&
-            Array.isArray(entry.invariants) &&
-            entry.invariants.length === 6
-          ) {
-            indexAuditAliases(entry);
-          }
-        });
+  for (const candidatePath of [WORKSPACE_CACHE_FILE_PATH, CACHE_FILE_PATH]) {
+    try {
+      if (fs.existsSync(candidatePath)) {
+        const raw = fs.readFileSync(candidatePath, 'utf8');
+        const parsed = JSON.parse(raw) as Record<string, AuditData>;
+        if (parsed && typeof parsed === 'object') {
+          Object.values(parsed).forEach((entry) => {
+            if (
+              entry &&
+              entry.ticker &&
+              !isWhitepaperSandboxAudit(entry) &&
+              Array.isArray(entry.invariants) &&
+              entry.invariants.length === 6
+            ) {
+              indexAuditAliases(entry);
+            }
+          });
+        }
       }
+    } catch (err) {
+      console.warn(`Could not load disk cache from ${candidatePath} (continuing):`, err);
     }
-  } catch (err) {
-    console.warn('Could not load disk cache (starting fresh):', err);
   }
 }
 
@@ -220,13 +246,23 @@ function persistServerCacheToDisk(): void {
     try {
       const customEntries: Record<string, AuditData> = {};
       serverAuditCache.forEach((val, key) => {
-        if (!PRELOADED_AUDITS[key] || val.lastFreshAuditAt) {
+        if (
+          !isWhitepaperSandboxAudit(val) &&
+          hasCustomOrUpdatedArchiveState(val, PRELOADED_AUDITS[key], val.archivedInvLogs || {})
+        ) {
           customEntries[key] = val;
         }
       });
+      const serialized = JSON.stringify(customEntries);
       void fs.promises
-        .writeFile(CACHE_FILE_PATH, JSON.stringify(customEntries), 'utf8')
-        .catch((err) => console.warn('Could not persist audit disk cache:', err));
+        .writeFile(CACHE_FILE_PATH, serialized, 'utf8')
+        .catch((err) => console.warn('Could not persist /tmp audit disk cache:', err));
+      void fs.promises
+        .mkdir(WORKSPACE_CACHE_DIR, { recursive: true })
+        .then(() => fs.promises.writeFile(WORKSPACE_CACHE_FILE_PATH, serialized, 'utf8'))
+        .catch(() => {
+          // Read-only container root in some deployments; /tmp cache + Firestore remain active
+        });
     } catch (err) {
       console.warn('Could not serialize audit disk cache:', err);
     }
@@ -237,7 +273,7 @@ hydrateServerCacheFromDisk();
 
 let lastFirestoreSyncMs = 0;
 let inflightFirestoreSync: Promise<void> | null = null;
-const FIRESTORE_SYNC_TTL_MS = 5 * 60 * 1000;
+const FIRESTORE_SYNC_TTL_MS = 15 * 1000;
 let cachedFirebaseCfg: {
   projectId?: string;
   appId?: string;
@@ -247,9 +283,11 @@ let cachedFirebaseCfg: {
 } | null | undefined;
 
 async function syncFirestoreArchivedAuditsToCache(force = false): Promise<void> {
-  const now = Date.now();
-  if (!force && now - lastFirestoreSyncMs < FIRESTORE_SYNC_TTL_MS) return;
   if (inflightFirestoreSync) return inflightFirestoreSync;
+  const now = Date.now();
+  if (!force && lastFirestoreSyncMs > 0 && now - lastFirestoreSyncMs < FIRESTORE_SYNC_TTL_MS) {
+    return;
+  }
 
   inflightFirestoreSync = (async () => {
     try {
@@ -269,23 +307,43 @@ async function syncFirestoreArchivedAuditsToCache(force = false): Promise<void> 
           setTimeout(() => reject(new Error('Firestore archive sync timeout')), 4000)
         )
       ]);
+      let indexedFromFirestore = 0;
       snap.forEach((docSnap) => {
         const data = docSnap.data() as Record<string, unknown>;
         if (!data || !data.ticker || !Array.isArray(data.invariants) || data.invariants.length < 6) {
           return;
         }
-        const tk = normalizeLookupKey(String(data.ticker));
+        const tk =
+          normalizeArchiveTickerKey(data.ticker) ||
+          resolveCanonicalAssetTicker(String(data.ticker)) ||
+          normalizeLookupKey(String(data.ticker));
         if (!tk) return;
-        const candidate = {
+        const docSources = Array.isArray(data.sources)
+          ? (data.sources as GroundingSource[])
+          : undefined;
+        const candidate: AuditData = {
           ...(data as unknown as AuditData),
           ticker: tk,
+          freshSources:
+            docSources || ((data.freshSources as GroundingSource[] | undefined) ?? undefined),
           isArchived: true
         };
         if (!isWhitepaperSandboxAudit(candidate)) {
+          const prevSize = serverAuditCache.size;
+          const prevExisting = serverAuditCache.get(tk);
           indexAuditAliases(candidate);
+          if (
+            serverAuditCache.size !== prevSize ||
+            (prevExisting?.archiveRevision || 0) !== (candidate.archiveRevision || 0)
+          ) {
+            indexedFromFirestore++;
+          }
         }
       });
       lastFirestoreSyncMs = Date.now();
+      if (indexedFromFirestore > 0) {
+        persistServerCacheToDisk();
+      }
     } catch {
       // Non-fatal: preloaded benchmarks + local disk cache remain immediately available
     } finally {
@@ -902,12 +960,14 @@ async function createApp(): Promise<express.Express> {
     serverAliasCache.clear();
     serverCacheRevision++;
     Object.values(PRELOADED_AUDITS).forEach((item) => indexAuditAliases(item));
-    try {
-      if (fs.existsSync(CACHE_FILE_PATH)) {
-        await fs.promises.unlink(CACHE_FILE_PATH);
+    for (const candidatePath of [CACHE_FILE_PATH, WORKSPACE_CACHE_FILE_PATH]) {
+      try {
+        if (fs.existsSync(candidatePath)) {
+          await fs.promises.unlink(candidatePath);
+        }
+      } catch {
+        // Non-fatal
       }
-    } catch {
-      // Non-fatal
     }
     await syncFirestoreArchivedAuditsToCache(true);
     persistServerCacheToDisk();
@@ -950,14 +1010,161 @@ async function createApp(): Promise<express.Express> {
     });
   });
 
-  app.get('/api/cache', (_req: Request, res: Response) => {
+  const buildSharedArchiveSnapshot = () => {
     const customAudits: Record<string, AuditData> = {};
+    const customAliases: Record<string, string> = {};
     serverAuditCache.forEach((val, key) => {
-      if ((!PRELOADED_AUDITS[key] || val.lastFreshAuditAt) && !isWhitepaperSandboxAudit(val)) {
+      if (
+        !isWhitepaperSandboxAudit(val) &&
+        hasCustomOrUpdatedArchiveState(val, PRELOADED_AUDITS[key], val.archivedInvLogs || {})
+      ) {
         customAudits[key] = val;
+        if (Array.isArray(val.queryAliases)) {
+          val.queryAliases.forEach((al) => {
+            const norm = normalizeLookupKey(al);
+            if (norm) customAliases[norm] = key;
+          });
+        }
       }
     });
-    res.json({ audits: customAudits });
+    const invLogs = expandAuditsArchivedLogsToFlatMap(customAudits);
+    return {
+      audits: customAudits,
+      invLogs,
+      aliases: customAliases,
+      customCount: Object.keys(customAudits).length,
+      totalCount: serverAuditCache.size,
+      revision: serverCacheRevision
+    };
+  };
+
+  app.get('/api/cache', (_req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const snap = buildSharedArchiveSnapshot();
+    res.json(snap);
+  });
+
+  app.get('/api/archive', async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
+    const needsFreshFirestorePull =
+      forceRefresh ||
+      lastFirestoreSyncMs === 0 ||
+      inflightFirestoreSync !== null ||
+      Date.now() - lastFirestoreSyncMs >= FIRESTORE_SYNC_TTL_MS;
+
+    if (needsFreshFirestorePull) {
+      await Promise.race([
+        syncFirestoreArchivedAuditsToCache(forceRefresh),
+        new Promise((resolve) => setTimeout(resolve, 2500))
+      ]);
+    }
+
+    const snap = buildSharedArchiveSnapshot();
+    const sinceRev = Number(req.query.sinceRevision);
+    const knownCount =
+      req.query.knownCount !== undefined ? Number(req.query.knownCount) : undefined;
+    if (
+      !forceRefresh &&
+      Number.isFinite(sinceRev) &&
+      sinceRev > 0 &&
+      sinceRev === serverCacheRevision &&
+      (knownCount === undefined || knownCount === snap.customCount)
+    ) {
+      res.json({
+        ok: true,
+        upToDate: true,
+        revision: serverCacheRevision,
+        customCount: snap.customCount,
+        totalCount: serverAuditCache.size
+      });
+      return;
+    }
+
+    res.json({
+      ok: true,
+      upToDate: false,
+      ...snap
+    });
+  });
+
+  app.post('/api/archive/sync', async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const verifiedUser = await verifyFirebaseBearerToken(req.headers.authorization);
+    if (!verifiedUser || !verifiedUser.emailVerified) {
+      res.status(401).json({
+        error: 'Sign in with a verified Google account to sync browser audits into the shared backend archive.'
+      });
+      return;
+    }
+
+    const body = (req.body || {}) as {
+      audits?: Record<string, AuditData>;
+      invLogs?: Record<string, InvariantLogEntry[]>;
+    };
+
+    if (!body.audits || typeof body.audits !== 'object' || Array.isArray(body.audits)) {
+      res.status(400).json({ error: 'Valid audits object is required.' });
+      return;
+    }
+
+    const incomingFlatLogs = body.invLogs ? sanitizeInvLogsMap(body.invLogs) : {};
+    const entries = Object.entries(body.audits).slice(0, MAX_ARCHIVE_SYNC_BATCH_SIZE);
+
+    let syncedCount = 0;
+    let skippedSandboxCount = 0;
+
+    for (const [rawKey, rawAudit] of entries) {
+      if (!rawAudit || typeof rawAudit !== 'object') continue;
+
+      if (
+        isSandboxExcludedFromSharedSync(rawAudit, {
+          preloadedTickerSet: PRELOADED_TICKER_SET_SERVER
+        })
+      ) {
+        skippedSandboxCount++;
+        continue;
+      }
+
+      const tk = normalizeArchiveTickerKey(rawAudit.ticker || rawKey);
+      if (!tk) continue;
+
+      const prepared = prepareAuditForSharedArchive(
+        rawAudit,
+        incomingFlatLogs,
+        [rawKey, tk],
+        PRELOADED_AUDITS[tk]
+      );
+      if (!prepared) continue;
+
+      if (
+        !hasCustomOrUpdatedArchiveState(
+          prepared,
+          PRELOADED_AUDITS[tk],
+          prepared.archivedInvLogs || {}
+        )
+      ) {
+        continue;
+      }
+
+      indexAuditAliases(prepared);
+      syncedCount++;
+    }
+
+    if (syncedCount > 0) {
+      persistServerCacheToDisk();
+    }
+
+    const snap = buildSharedArchiveSnapshot();
+    res.json({
+      ok: true,
+      syncedCount,
+      skippedSandboxCount,
+      syncedBy: verifiedUser.email || verifiedUser.uid,
+      customCount: snap.customCount,
+      totalCount: snap.totalCount,
+      revision: snap.revision
+    });
   });
 
   app.get('/api/gains-cohort', async (req: Request, res: Response) => {
@@ -1197,7 +1404,14 @@ async function createApp(): Promise<express.Express> {
       (!existingBaseline && sandboxClassification.isSandbox);
 
     if (!bypassCache) {
-      const hit = lookupCachedAudit(rawQuery);
+      let hit = lookupCachedAudit(rawQuery);
+      if (!hit || !hasDedicatedTimelineCoverage(hit, timelineYear)) {
+        await Promise.race([
+          syncFirestoreArchivedAuditsToCache(false),
+          new Promise((resolve) => setTimeout(resolve, 1800))
+        ]);
+        hit = lookupCachedAudit(rawQuery);
+      }
       if (hit && hasDedicatedTimelineCoverage(hit, timelineYear)) {
         const currentQuota = getUserDailyQuotaStatus(
           dailyQuotaLedger,
@@ -1615,12 +1829,14 @@ ${JSON.stringify(parsed)}`;
       timelineYear?: string | null;
       clientId?: string;
       userId?: string | null;
+      sandbox?: boolean;
     };
 
     const mode = body.mode;
     const invId = String(body.invId || '').trim();
     const userInput = String(body.userInput || '').trim();
     const isGeniusMode = Boolean(body.isGeniusMode);
+    const isExplicitSandbox = Boolean(body.sandbox);
     const timelineYear = parseGlobalTimelineYear(
       typeof body.timelineYear === 'string' ? body.timelineYear : 'PRESENT'
     );
@@ -1835,7 +2051,81 @@ INSTRUCTIONS:
           }
         }
 
-        res.json({ parsed, sources: freshBundle.sources });
+        if (parsed && !isExplicitSandbox && !isWhitepaperSim && timelineYear === 'PRESENT') {
+          const canonicalTk =
+            resolveCanonicalAssetTicker(targetAudit.ticker) ||
+            normalizeLookupKey(targetAudit.ticker);
+          const serverBase = serverAuditCache.get(canonicalTk) || targetAudit;
+          const timeStamp = new Date().toLocaleTimeString([], {
+            hour: '2-digit',
+            minute: '2-digit'
+          });
+          const prevInvScore = Number(targetInv.score) || 0;
+          const nextRawScore =
+            typeof parsed.score === 'number' ? parsed.score : Number(targetInv.score) || 0;
+          const clampedScore = clampSingleInvariantByPhysics(serverBase, invIdx, nextRawScore, {
+            hasGenesisPremineOrVcOrIco: Boolean(parsed.hasGenesisPremineOrVcOrIco),
+            hasProtocolDevTaxOrKillSwitch: Boolean(parsed.hasProtocolDevTaxOrKillSwitch),
+            carrierLayerOneVelocityCap:
+              typeof parsed.carrierLayerOneVelocityCap === 'number'
+                ? parsed.carrierLayerOneVelocityCap
+                : undefined
+          });
+          const invDelta = Number((clampedScore - prevInvScore).toFixed(2));
+          const logEntry: InvariantLogEntry = {
+            id: `${Date.now()}-reaudit`,
+            kind: 'REAUDIT',
+            timestamp: timeStamp,
+            verdictTag: invDelta === 0 ? 'CONFIRMED' : 'RECALIBRATED',
+            headline:
+              invDelta === 0
+                ? `Score Confirmed (${formatScore(clampedScore)}/1.0)`
+                : `Recalibrated ${formatScore(prevInvScore)} → ${formatScore(clampedScore)} (${
+                    invDelta > 0 ? `+${formatScore(invDelta)}` : formatScore(invDelta)
+                  })`,
+            userPrompt: null,
+            body: String(
+              parsed.verdictNote ||
+                `Fresh single-invariant intelligence pull completed for $${targetAudit.ticker} on ${targetInv.title}.`
+            ),
+            sources: freshBundle.sources
+          };
+          const serverUpdated = buildServerUpdatedAuditFromInvariantResult({
+            baseAudit: serverBase,
+            invId,
+            patch: {
+              score: clampedScore,
+              telemetry: typeof parsed.telemetry === 'string' ? parsed.telemetry : undefined,
+              quickSummary:
+                typeof parsed.quickSummary === 'string' ? parsed.quickSummary : undefined,
+              paragraph: typeof parsed.paragraph === 'string' ? parsed.paragraph : undefined,
+              geniusParagraph:
+                typeof parsed.geniusParagraph === 'string' ? parsed.geniusParagraph : undefined,
+              receipts: Array.isArray(parsed.receipts) ? (parsed.receipts as string[]) : undefined,
+              hasGenesisPremineOrVcOrIco:
+                typeof parsed.hasGenesisPremineOrVcOrIco === 'boolean'
+                  ? parsed.hasGenesisPremineOrVcOrIco
+                  : undefined,
+              hasProtocolDevTaxOrKillSwitch:
+                typeof parsed.hasProtocolDevTaxOrKillSwitch === 'boolean'
+                  ? parsed.hasProtocolDevTaxOrKillSwitch
+                  : undefined,
+              carrierLayerOneVelocityCap:
+                typeof parsed.carrierLayerOneVelocityCap === 'number'
+                  ? parsed.carrierLayerOneVelocityCap
+                  : undefined
+            },
+            logEntry,
+            sources: freshBundle.sources,
+            sourceLabel: '1-Inv Re-Audit'
+          });
+          if (serverUpdated) {
+            indexAuditAliases(serverUpdated);
+            persistServerCacheToDisk();
+          }
+        }
+
+        res.json({ parsed, sources: freshBundle.sources, archiveRevision: serverCacheRevision });
         return;
       }
 
@@ -1945,10 +2235,129 @@ ADJUDICATION RULES (ZERO SYCOPHANCY — PURE PHYSICS & ${isWhitepaperSim ? 'BUIL
           }
         }
 
+        if (parsed && !isExplicitSandbox && !isWhitepaperSim && timelineYear === 'PRESENT') {
+          const canonicalTk =
+            resolveCanonicalAssetTicker(targetAudit.ticker) ||
+            normalizeLookupKey(targetAudit.ticker);
+          const serverBase = serverAuditCache.get(canonicalTk) || targetAudit;
+          const prevScore = Number(targetInv.score) || 0;
+          const scoreChangedFlag = Boolean(parsed.scoreChanged);
+          const rawVerdict =
+            parsed.verdict === 'ACCEPTED' || parsed.verdict === 'PARTIAL'
+              ? parsed.verdict
+              : 'REJECTED';
+          const clampedTargetScore = clampSingleInvariantByPhysics(
+            serverBase,
+            invIdx,
+            scoreChangedFlag ? Number(parsed.updatedScore ?? prevScore) : prevScore,
+            {
+              hasGenesisPremineOrVcOrIco:
+                typeof parsed.hasGenesisPremineOrVcOrIco === 'boolean'
+                  ? parsed.hasGenesisPremineOrVcOrIco
+                  : undefined,
+              hasProtocolDevTaxOrKillSwitch:
+                typeof parsed.hasProtocolDevTaxOrKillSwitch === 'boolean'
+                  ? parsed.hasProtocolDevTaxOrKillSwitch
+                  : undefined,
+              carrierLayerOneVelocityCap:
+                typeof parsed.carrierLayerOneVelocityCap === 'number'
+                  ? parsed.carrierLayerOneVelocityCap
+                  : undefined
+            }
+          );
+          const didChangeScore = Math.abs(clampedTargetScore - prevScore) >= 0.01;
+          const shouldPatch = didChangeScore || rawVerdict === 'ACCEPTED' || rawVerdict === 'PARTIAL';
+          const effectiveVerdict: 'ACCEPTED' | 'PARTIAL' | 'REJECTED' =
+            !didChangeScore && rawVerdict === 'ACCEPTED' && scoreChangedFlag
+              ? 'REJECTED'
+              : rawVerdict;
+          const timeStamp = new Date().toLocaleTimeString([], {
+            hour: '2-digit',
+            minute: '2-digit'
+          });
+          const logEntry: InvariantLogEntry = {
+            id: `${Date.now()}-challenge`,
+            kind: 'CHALLENGE',
+            timestamp: timeStamp,
+            verdictTag:
+              effectiveVerdict === 'ACCEPTED'
+                ? didChangeScore
+                  ? `ACCEPTED (${formatScore(prevScore)} → ${formatScore(clampedTargetScore)})`
+                  : 'ACCEPTED • EVIDENCE LOGGED'
+                : effectiveVerdict === 'PARTIAL'
+                ? didChangeScore
+                  ? `PARTIAL (${formatScore(prevScore)} → ${formatScore(clampedTargetScore)})`
+                  : `PARTIAL • SCORE ${formatScore(clampedTargetScore)} UPHELD`
+                : `REJECTED • ${formatScore(prevScore)}/1.0 UPHELD`,
+            verdictState: effectiveVerdict,
+            headline: String(
+              parsed.verdictHeadline ||
+                (effectiveVerdict === 'REJECTED'
+                  ? `Challenge Rejected — Score ${formatScore(prevScore)}/1.0 Upheld`
+                  : `Challenge Evaluated — Score ${formatScore(clampedTargetScore)}/1.0`)
+            ),
+            userPrompt: sanitizedUserInput,
+            body: String(
+              parsed.rebuttalOrAnalysis ||
+                'Challenge evaluated against the canonical 6-invariant thermodynamic rubric.'
+            ),
+            sources: freshBundle.sources
+          };
+          const serverUpdated = buildServerUpdatedAuditFromInvariantResult({
+            baseAudit: serverBase,
+            invId,
+            patch: shouldPatch
+              ? {
+                  score: clampedTargetScore,
+                  telemetry:
+                    typeof parsed.updatedTelemetry === 'string' && parsed.updatedTelemetry
+                      ? parsed.updatedTelemetry
+                      : undefined,
+                  quickSummary:
+                    typeof parsed.updatedQuickSummary === 'string' && parsed.updatedQuickSummary
+                      ? parsed.updatedQuickSummary
+                      : undefined,
+                  paragraph:
+                    typeof parsed.updatedParagraph === 'string' && parsed.updatedParagraph
+                      ? parsed.updatedParagraph
+                      : undefined,
+                  geniusParagraph:
+                    typeof parsed.updatedGeniusParagraph === 'string' &&
+                    parsed.updatedGeniusParagraph
+                      ? parsed.updatedGeniusParagraph
+                      : undefined,
+                  receipts: Array.isArray(parsed.updatedReceipts)
+                    ? (parsed.updatedReceipts as string[])
+                    : undefined,
+                  hasGenesisPremineOrVcOrIco:
+                    typeof parsed.hasGenesisPremineOrVcOrIco === 'boolean'
+                      ? parsed.hasGenesisPremineOrVcOrIco
+                      : undefined,
+                  hasProtocolDevTaxOrKillSwitch:
+                    typeof parsed.hasProtocolDevTaxOrKillSwitch === 'boolean'
+                      ? parsed.hasProtocolDevTaxOrKillSwitch
+                      : undefined,
+                  carrierLayerOneVelocityCap:
+                    typeof parsed.carrierLayerOneVelocityCap === 'number'
+                      ? parsed.carrierLayerOneVelocityCap
+                      : undefined
+                }
+              : null,
+            logEntry,
+            sources: freshBundle.sources,
+            sourceLabel: 'Challenge Adjudication'
+          });
+          if (serverUpdated) {
+            indexAuditAliases(serverUpdated);
+            persistServerCacheToDisk();
+          }
+        }
+
         res.json({
           parsed,
           sources: freshBundle.sources,
-          challengeQuota: activeChallengeQuota
+          challengeQuota: activeChallengeQuota,
+          archiveRevision: serverCacheRevision
         });
         return;
       }
@@ -2021,7 +2430,41 @@ ${
         }
       }
 
-      res.json({ bodyText, sources: [] });
+      if (!isExplicitSandbox && !isWhitepaperSim && timelineYear === 'PRESENT') {
+        const canonicalTk =
+          resolveCanonicalAssetTicker(targetAudit.ticker) ||
+          normalizeLookupKey(targetAudit.ticker);
+        const serverBase = serverAuditCache.get(canonicalTk) || targetAudit;
+        const expectedTag = isGeniusMode ? 'GENIUS DEEP-DIVE' : 'NORMIE BREAKDOWN';
+        const timeStamp = new Date().toLocaleTimeString([], {
+          hour: '2-digit',
+          minute: '2-digit'
+        });
+        const logEntry: InvariantLogEntry = {
+          id: `${Date.now()}-breakdown`,
+          kind: 'BREAKDOWN',
+          timestamp: timeStamp,
+          verdictTag: expectedTag,
+          headline: sanitizedUserInput
+            ? `Deep-Dive Breakdown // ${targetInv.id} ${targetInv.shortName}`
+            : `Expanded Forensic Mechanics // ${targetInv.id} ${targetInv.shortName}`,
+          userPrompt: sanitizedUserInput || null,
+          body: bodyText,
+          sources: []
+        };
+        const serverUpdated = buildServerUpdatedAuditFromInvariantResult({
+          baseAudit: serverBase,
+          invId,
+          patch: null,
+          logEntry
+        });
+        if (serverUpdated) {
+          indexAuditAliases(serverUpdated);
+          persistServerCacheToDisk();
+        }
+      }
+
+      res.json({ bodyText, sources: [], archiveRevision: serverCacheRevision });
     } catch (err) {
       let refundedChallengeQuota = activeChallengeQuota;
       if (didConsumeChallengeSlot) {

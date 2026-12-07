@@ -67,3 +67,15 @@ test('ArchivedAudit enforces bounded historicalSnapshots, auditedAtTimelineYear,
   assert.match(rulesSource, /meta\.sha256Short\.matches\('\^\[0-9a-f\]\{16\}\$'\)/);
 });
 
+test('Single-document allow get permits resource == null on valid IDs so pre-create getDoc checks do not fail with permission-denied', () => {
+  assert.match(
+    rulesSource,
+    /match \/archived_audits\/\{tickerId\}\s*\{\s*allow get:\s*if\s*isValidTickerId\(tickerId\)\s*&&\s*\(\s*resource\s*==\s*null\s*\|\|/
+  );
+  assert.match(
+    rulesSource,
+    /match \/gains_cohorts\/\{cohortId\}\s*\{\s*allow get:\s*if\s*isValidCohortId\(cohortId\)\s*&&\s*\(\s*resource\s*==\s*null\s*\|\|/
+  );
+});
+
+

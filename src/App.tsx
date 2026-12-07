@@ -111,6 +111,17 @@ import {
   testFirestoreConnection
 } from './lib/firebase.ts';
 import {
+  computeUnsyncedBrowserTickers,
+  expandAuditsArchivedLogsToFlatMap,
+  extractTickerArchivedInvLogs,
+  filterSyncableBrowserAudits,
+  isSandboxExcludedFromSharedSync,
+  mergeFlatInvLogsMaps,
+  mergeTwoSharedAuditRecords,
+  normalizeArchiveTickerKey,
+  prepareAuditForSharedArchive
+} from './data/archiveSyncEngine.ts';
+import {
   DEFAULT_NUCLEUS_ECHO_D,
   DEFAULT_NUCLEUS_INNER_D,
   DEFAULT_NUCLEUS_MAIN_D,
@@ -385,6 +396,7 @@ interface AuditStreamTracker {
   result: AuditData | null;
   quota: QuotaStatus | null;
   sandbox: boolean;
+  cachedHit: boolean;
   firstChunkArrived: boolean;
   serverPhaseDetail: string | null;
   unlockedCount: number;
@@ -428,7 +440,13 @@ function loadLocalAuditsSnapshot(): Record<string, AuditData> {
     if (!raw) return {};
     const parsed = JSON.parse(raw) as Record<string, AuditData>;
     if (!parsed || typeof parsed !== 'object') return {};
-    return canonicalizeAuditsCollection(parsed);
+    const nonWhitepaperOnly: Record<string, AuditData> = {};
+    Object.entries(parsed).forEach(([k, val]) => {
+      if (val && !isWhitepaperSandboxAudit(val)) {
+        nonWhitepaperOnly[k] = val;
+      }
+    });
+    return canonicalizeAuditsCollection(nonWhitepaperOnly);
   } catch {
     return {};
   }
@@ -437,11 +455,24 @@ function loadLocalAuditsSnapshot(): Record<string, AuditData> {
 function loadSandboxAuditsSnapshot(): Record<string, AuditData> {
   if (typeof window === 'undefined') return {};
   try {
-    const raw = window.localStorage.getItem(SANDBOX_AUDITS_STORAGE_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw) as Record<string, AuditData>;
-    if (!parsed || typeof parsed !== 'object') return {};
-    return canonicalizeAuditsCollection(parsed);
+    const sandboxRaw = window.localStorage.getItem(SANDBOX_AUDITS_STORAGE_KEY);
+    const parsedSandbox = sandboxRaw ? (JSON.parse(sandboxRaw) as Record<string, AuditData>) : {};
+    const combined: Record<string, AuditData> =
+      parsedSandbox && typeof parsedSandbox === 'object' ? { ...parsedSandbox } : {};
+
+    // Also rescue any legacy whitepaper audit that was ever stored in LOCAL_AUDITS_STORAGE_KEY
+    const customRaw = window.localStorage.getItem(LOCAL_AUDITS_STORAGE_KEY);
+    if (customRaw) {
+      const parsedCustom = JSON.parse(customRaw) as Record<string, AuditData>;
+      if (parsedCustom && typeof parsedCustom === 'object') {
+        Object.entries(parsedCustom).forEach(([k, val]) => {
+          if (val && isWhitepaperSandboxAudit(val)) {
+            combined[k] = val;
+          }
+        });
+      }
+    }
+    return canonicalizeAuditsCollection(combined);
   } catch {
     return {};
   }
@@ -623,7 +654,24 @@ function ThermodynamicAuditApp() {
   });
   const [confirmFullReauditKey, setConfirmFullReauditKey] = useState<string | null>(null);
   const [archiveToast, setArchiveToast] = useState<ArchiveToastState | null>(null);
-  const [isArchiveModalOpen, setIsArchiveModalOpen] = useState(false);
+  const [isArchiveModalOpen, setIsArchiveModalOpen] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return new URLSearchParams(window.location.search).get('archive') === '1';
+  });
+  const [remoteBackendAudits, setRemoteBackendAudits] = useState<Record<string, AuditData>>({});
+  const [remoteFirestoreAudits, setRemoteFirestoreAudits] = useState<Record<string, AuditData>>({});
+  const [backendArchiveReady, setBackendArchiveReady] = useState(false);
+  const [firestoreArchiveReady, setFirestoreArchiveReady] = useState(!firestoreDb);
+  const [browserSyncBusy, setBrowserSyncBusy] = useState(false);
+  const [pullArchiveBusy, setPullArchiveBusy] = useState(false);
+  const [browserSyncProgress, setBrowserSyncProgress] = useState<{
+    done: number;
+    total: number;
+  } | null>(null);
+  const backendArchiveRevisionRef = useRef(0);
+  const remoteBackendCountRef = useRef(0);
+  const browserSyncBusyRef = useRef(false);
+  const autoSyncedSignatureRef = useRef('');
   const [isGainsModalOpen, setIsGainsModalOpen] = useState(() => {
     if (typeof window === 'undefined') return false;
     return new URLSearchParams(window.location.search).get('gains') === '1';
@@ -672,7 +720,13 @@ function ThermodynamicAuditApp() {
   const [isTutorialOpen, setIsTutorialOpen] = useState(() => {
     if (typeof window === 'undefined') return false;
     const params = new URLSearchParams(window.location.search);
-    if (params.get('autostart') === '1' || params.get('gains') === '1') return false;
+    if (
+      params.get('autostart') === '1' ||
+      params.get('gains') === '1' ||
+      params.get('archive') === '1'
+    ) {
+      return false;
+    }
     if (parseDeepLinkSearchParams(window.location.search).hasDeepLink) return false;
     const nav = window.navigator;
     if (
@@ -1317,9 +1371,12 @@ function ThermodynamicAuditApp() {
         const customOrUpdated: Record<string, AuditData> = {};
         const sandboxSnapshot: Record<string, AuditData> = {};
         Object.entries(audits).forEach(([k, val]) => {
-          if (sandboxTickerSet.has(k) && !PRELOADED_AUDITS[k]) {
+          if ((sandboxTickerSet.has(k) || isWhitepaperSandboxAudit(val)) && !PRELOADED_AUDITS[k]) {
             sandboxSnapshot[k] = val;
-          } else if (!PRELOADED_AUDITS[k] || val.lastFreshAuditAt || val.archivedAtLabel) {
+          } else if (
+            !isWhitepaperSandboxAudit(val) &&
+            (!PRELOADED_AUDITS[k] || val.lastFreshAuditAt || val.archivedAtLabel)
+          ) {
             customOrUpdated[k] = val;
           }
         });
@@ -1391,32 +1448,64 @@ function ThermodynamicAuditApp() {
     }
   }, []);
 
-  // Hydrate server config (STRICT_CREDIT_LOCK, admin capability, daily quota) and persistent server disk cache (/api/cache)
-  useEffect(() => {
-    let active = true;
-    void syncServerConfigAndQuota(firebaseAuth?.currentUser || undefined);
+  // Hydrate shared backend archive (/api/archive) for EVERY visitor (0 API credits)
+  const syncSharedBackendArchive = useCallback(
+    async (
+      forceFull = false,
+      forceFirestoreRefresh = false
+    ): Promise<Record<string, AuditData>> => {
+      try {
+        const queryParams = new URLSearchParams();
+        if (forceFirestoreRefresh) {
+          queryParams.set('refresh', '1');
+        } else if (!forceFull && backendArchiveRevisionRef.current > 0) {
+          queryParams.set('sinceRevision', String(backendArchiveRevisionRef.current));
+          queryParams.set('knownCount', String(remoteBackendCountRef.current));
+        }
+        const qs = queryParams.toString();
+        const res = await fetch(`/api/archive${qs ? `?${qs}` : ''}`, { cache: 'no-store' });
+        if (!res.ok) {
+          setBackendArchiveReady(true);
+          return {};
+        }
+        const payload = (await res.json()) as {
+          ok?: boolean;
+          upToDate?: boolean;
+          revision?: number;
+          audits?: Record<string, AuditData>;
+          invLogs?: Record<string, InvariantLogEntry[]>;
+          aliases?: Record<string, string>;
+        } | null;
 
-    fetch('/api/cache')
-      .then((res) => (res.ok ? res.json() : null))
-      .then((payload: { audits?: Record<string, AuditData> } | null) => {
-        if (!active || !payload?.audits) return;
+        setBackendArchiveReady(true);
+        if (!payload) return {};
+        if (typeof payload.revision === 'number' && payload.revision > 0) {
+          backendArchiveRevisionRef.current = payload.revision;
+        }
+        if (payload.upToDate || !payload.audits) {
+          setArchiveStatus((prev) => (prev === 'CONNECTING' ? 'SYNCED' : prev));
+          return {};
+        }
+
         const serverAudits: Record<string, AuditData> = {};
-        const serverAliases: Record<string, string> = {};
+        const serverAliases: Record<string, string> = {
+          ...(payload.aliases || {})
+        };
+
         Object.entries(payload.audits).forEach(([tk, item]) => {
-          if (item && Array.isArray(item.invariants) && item.invariants.length >= 6) {
-            const cleanTk = String(item.ticker || tk).toUpperCase();
-            const mergedSnaps = mergeHistoricalSnapshots(
-              item.historicalSnapshots,
-              PRELOADED_AUDITS[cleanTk]?.historicalSnapshots
+          if (
+            item &&
+            !isWhitepaperSandboxAudit(item) &&
+            Array.isArray(item.invariants) &&
+            item.invariants.length >= 6
+          ) {
+            const cleanTk = normalizeArchiveTickerKey(item.ticker || tk);
+            if (!cleanTk) return;
+            serverAudits[cleanTk] = mergeTwoSharedAuditRecords(
+              undefined,
+              { ...item, ticker: cleanTk, isArchived: true },
+              PRELOADED_AUDITS[cleanTk]
             );
-            serverAudits[cleanTk] = enforceEnergyArbitrageLawOnAudit({
-              ...item,
-              ticker: cleanTk,
-              isArchived: true,
-              ...(mergedSnaps && mergedSnaps.length > 0
-                ? { historicalSnapshots: mergedSnaps }
-                : {})
-            });
             if (Array.isArray(item.queryAliases)) {
               item.queryAliases.forEach((al) => {
                 const norm = String(al || '')
@@ -1427,25 +1516,94 @@ function ThermodynamicAuditApp() {
             }
           }
         });
-        if (Object.keys(serverAudits).length > 0) {
+
+        const incomingLogs = {
+          ...expandAuditsArchivedLogsToFlatMap(serverAudits),
+          ...(payload.invLogs ? sanitizeInvLogsMap(payload.invLogs) : {})
+        };
+
+        setRemoteBackendAudits((prev) => {
+          const next = { ...prev, ...serverAudits };
+          remoteBackendCountRef.current = Object.keys(next).length;
+          return next;
+        });
+        if (Object.keys(serverAliases).length > 0) {
           setDynamicAliases((prev) => ({ ...prev, ...serverAliases }));
+        }
+        if (Object.keys(serverAudits).length > 0) {
           setAudits((prev) => {
             const localSandboxSaved = loadSandboxAuditsSnapshot();
-            return canonicalizeAuditsCollection({
+            const mergedNext: Record<string, AuditData> = {
               ...PRELOADED_AUDITS,
-              ...prev,
-              ...serverAudits,
+              ...prev
+            };
+            Object.entries(serverAudits).forEach(([tk, incomingAudit]) => {
+              if (!localSandboxSaved[tk] && !isWhitepaperSandboxAudit(prev[tk])) {
+                mergedNext[tk] = mergeTwoSharedAuditRecords(
+                  prev[tk],
+                  incomingAudit,
+                  PRELOADED_AUDITS[tk]
+                );
+              }
+            });
+            return canonicalizeAuditsCollection({
+              ...mergedNext,
               ...localSandboxSaved
             });
           });
         }
-      })
-      .catch(() => {});
+        if (Object.keys(incomingLogs).length > 0) {
+          setInvLogs((prev) => mergeFlatInvLogsMaps(prev, incomingLogs));
+        }
+        setArchiveStatus('SYNCED');
+        return serverAudits;
+      } catch {
+        setBackendArchiveReady(true);
+        return {};
+      }
+    },
+    []
+  );
 
-    return () => {
-      active = false;
+  const handleManualPullSharedArchive = useCallback(async () => {
+    if (pullArchiveBusy) return;
+    setPullArchiveBusy(true);
+    try {
+      const pulled = await syncSharedBackendArchive(true, true);
+      const pulledCount = Object.keys(pulled).length;
+      flashArchiveToast(
+        pulledCount > 0
+          ? `Pulled ${pulledCount} cached audit${pulledCount === 1 ? '' : 's'} from Shared Backend Archive • 0 API Credits Used`
+          : 'Shared Backend Archive checked — all cached audits are already loaded in your session',
+        'hit'
+      );
+    } finally {
+      setPullArchiveBusy(false);
+    }
+  }, [pullArchiveBusy, syncSharedBackendArchive]);
+
+  // Hydrate server config (STRICT_CREDIT_LOCK, admin capability, daily quota) and shared backend vault (/api/archive)
+  useEffect(() => {
+    void syncServerConfigAndQuota(firebaseAuth?.currentUser || undefined);
+    void syncSharedBackendArchive(true, true);
+
+    if (typeof document === 'undefined') return undefined;
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        void syncSharedBackendArchive(false, false);
+      }
     };
-  }, [syncServerConfigAndQuota]);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [syncServerConfigAndQuota, syncSharedBackendArchive]);
+
+  useEffect(() => {
+    if (isArchiveModalOpen) {
+      void syncSharedBackendArchive(false, true);
+    }
+  }, [isArchiveModalOpen, syncSharedBackendArchive]);
 
   // Observe Google Auth state for verified Firestore Cloud Archive writes & admin / daily pull quota
   useEffect(() => {
@@ -1454,6 +1612,7 @@ function ThermodynamicAuditApp() {
       setArchiveUser(u);
       if (!u) {
         setServerIsAdmin(false);
+        autoSyncedSignatureRef.current = '';
       }
       void syncServerConfigAndQuota(u);
     });
@@ -1463,14 +1622,16 @@ function ThermodynamicAuditApp() {
   // Public 0-Credit Firestore Archive Listener + Reachability Check
   useEffect(() => {
     if (!firestoreDb) {
-      setArchiveStatus('SESSION_ARCHIVE');
+      setFirestoreArchiveReady(true);
+      setArchiveStatus((prev) => (prev === 'CONNECTING' ? 'SESSION_ARCHIVE' : prev));
       return undefined;
     }
 
     let active = true;
     testFirestoreConnection().then((ok) => {
       if (active && !ok) {
-        setArchiveStatus('SESSION_ARCHIVE');
+        setFirestoreArchiveReady(true);
+        setArchiveStatus((prev) => (prev === 'CONNECTING' ? 'SESSION_ARCHIVE' : prev));
       }
     });
 
@@ -1494,10 +1655,13 @@ function ThermodynamicAuditApp() {
           ) {
             return;
           }
-          const tk = String(data.ticker)
-            .toUpperCase()
-            .replace(/[^A-Z0-9_-]/g, '');
+          const tk = normalizeArchiveTickerKey(data.ticker);
           if (!tk) return;
+
+          const candidateRaw = data as unknown as AuditData;
+          if (isWhitepaperSandboxAudit(candidateRaw)) {
+            return;
+          }
 
           const archivedInvLogs = data.archivedInvLogs as
             | Record<string, InvariantLogEntry[]>
@@ -1512,10 +1676,13 @@ function ThermodynamicAuditApp() {
           );
 
           const candidateAudit: AuditData = {
-            ...(data as unknown as AuditData),
+            ...candidateRaw,
             ticker: tk,
             freshSources: docSources || (data.freshSources as GroundingSource[] | undefined),
             isArchived: true,
+            ...(archivedInvLogs && typeof archivedInvLogs === 'object'
+              ? { archivedInvLogs: sanitizeInvLogsMap(archivedInvLogs) }
+              : {}),
             ...(mergedRemoteSnaps && mergedRemoteSnaps.length > 0
               ? { historicalSnapshots: mergedRemoteSnaps }
               : {})
@@ -1542,26 +1709,38 @@ function ThermodynamicAuditApp() {
           }
         });
 
-        setArchivedCloudCount(Object.keys(remoteAudits).length);
+        setRemoteFirestoreAudits(remoteAudits);
+        setFirestoreArchiveReady(true);
         setDynamicAliases((prev) => ({ ...prev, ...remoteAliases }));
         setAudits((prev) => {
           const localSandboxSaved = loadSandboxAuditsSnapshot();
-          return canonicalizeAuditsCollection({
+          const mergedNext: Record<string, AuditData> = {
             ...PRELOADED_AUDITS,
-            ...prev,
-            ...remoteAudits,
+            ...prev
+          };
+          Object.entries(remoteAudits).forEach(([tk, incomingAudit]) => {
+            if (!localSandboxSaved[tk] && !isWhitepaperSandboxAudit(prev[tk])) {
+              mergedNext[tk] = mergeTwoSharedAuditRecords(
+                prev[tk],
+                incomingAudit,
+                PRELOADED_AUDITS[tk]
+              );
+            }
+          });
+          return canonicalizeAuditsCollection({
+            ...mergedNext,
             ...localSandboxSaved
           });
         });
-        setInvLogs((prev) => ({
-          ...prev,
-          ...remoteLogs
-        }));
+        if (Object.keys(remoteLogs).length > 0) {
+          setInvLogs((prev) => mergeFlatInvLogsMaps(prev, remoteLogs));
+        }
         setArchiveStatus('SYNCED');
       },
       (err) => {
         handleFirestoreError(err, OperationType.LIST, 'archived_audits');
-        setArchiveStatus('SESSION_ARCHIVE');
+        setFirestoreArchiveReady(true);
+        setArchiveStatus((prev) => (prev === 'CONNECTING' ? 'SESSION_ARCHIVE' : prev));
       }
     );
 
@@ -1571,42 +1750,87 @@ function ThermodynamicAuditApp() {
     };
   }, []);
 
-  // Writes an audited or contested asset + its invariant logs into local vault + verified Firestore archive
+  useEffect(() => {
+    remoteBackendCountRef.current = Object.keys(remoteBackendAudits).length;
+    const unionKeys = new Set<string>([
+      ...Object.keys(remoteFirestoreAudits),
+      ...Object.keys(remoteBackendAudits)
+    ]);
+    setArchivedCloudCount(unionKeys.size);
+  }, [remoteFirestoreAudits, remoteBackendAudits]);
+
+  const browserVaultSyncSummary = useMemo(() => {
+    const filtered = filterSyncableBrowserAudits({
+      localAudits: audits,
+      flatInvLogs: invLogs,
+      sandboxTickerSet,
+      preloadedAudits: PRELOADED_AUDITS
+    });
+    const combinedRemote: Record<string, AuditData> = {
+      ...remoteBackendAudits,
+      ...remoteFirestoreAudits
+    };
+    const unsyncedTickers = computeUnsyncedBrowserTickers({
+      syncableAudits: filtered.syncableAudits,
+      remoteAudits: combinedRemote,
+      flatInvLogs: invLogs
+    });
+    const missingOnBackendTickers = computeUnsyncedBrowserTickers({
+      syncableAudits: filtered.syncableAudits,
+      remoteAudits: remoteBackendAudits,
+      flatInvLogs: invLogs
+    });
+    const missingOnFirestoreTickers = firestoreDb
+      ? computeUnsyncedBrowserTickers({
+          syncableAudits: filtered.syncableAudits,
+          remoteAudits: remoteFirestoreAudits,
+          flatInvLogs: invLogs
+        })
+      : [];
+    const pendingTickers = Array.from(
+      new Set([...unsyncedTickers, ...missingOnBackendTickers, ...missingOnFirestoreTickers])
+    ).sort();
+    return {
+      ...filtered,
+      unsyncedTickers: pendingTickers
+    };
+  }, [audits, invLogs, sandboxTickerSet, remoteBackendAudits, remoteFirestoreAudits]);
+
+  // Writes an audited or contested asset + its invariant logs into shared backend vault + verified Firestore archive
   const persistAuditToArchive = async (
     auditToSave: AuditData,
     logsStateOverride: Record<string, InvariantLogEntry[]> | null = null,
     extraAliases: string[] = []
   ): Promise<boolean> => {
     if (!auditToSave || !auditToSave.ticker) return false;
-    const tk = String(auditToSave.ticker)
-      .toUpperCase()
-      .replace(/[^A-Z0-9_-]/g, '');
+    if (
+      isSandboxExcludedFromSharedSync(auditToSave, {
+        sandboxTickerSet,
+        preloadedTickerSet: PRELOADED_TICKER_SET,
+        explicitSandbox: isSandboxMode
+      })
+    ) {
+      return false;
+    }
+
+    const tk = normalizeArchiveTickerKey(auditToSave.ticker);
     if (!tk) return false;
 
     const activeLogsSource = logsStateOverride || invLogs;
-    const archivedInvLogs: Record<string, InvariantLogEntry[]> = {};
-    ['01', '02', '03', '04', '05', '06'].forEach((invId) => {
-      const key = `${tk}:${invId}`;
-      if (Array.isArray(activeLogsSource[key]) && activeLogsSource[key].length > 0) {
-        archivedInvLogs[invId] = activeLogsSource[key].slice(0, 10);
-      }
-    });
-
-    const aliasSet = new Set(
-      [
-        tk,
-        auditToSave.name,
-        ...(Array.isArray(auditToSave.queryAliases) ? auditToSave.queryAliases : []),
-        ...extraAliases
-      ]
-        .map((s) =>
-          String(s || '')
-            .toUpperCase()
-            .replace(/[^A-Z0-9]/g, '')
-        )
-        .filter(Boolean)
+    const prepared = prepareAuditForSharedArchive(
+      auditToSave,
+      activeLogsSource,
+      extraAliases,
+      PRELOADED_AUDITS[tk]
     );
-    const mergedAliases = Array.from(aliasSet).slice(0, 20);
+    if (!prepared) return false;
+
+    const archivedInvLogs = extractTickerArchivedInvLogs(
+      tk,
+      activeLogsSource,
+      prepared.archivedInvLogs
+    );
+    const mergedAliases = prepared.queryAliases || [tk];
 
     setDynamicAliases((prev) => {
       const next = { ...prev };
@@ -1616,8 +1840,254 @@ function ThermodynamicAuditApp() {
       return next;
     });
 
-    return persistAuditDocumentToFirestore(auditToSave, archivedInvLogs, mergedAliases);
+    let backendSaved = false;
+    const idToken = await getFirebaseIdToken();
+    if (idToken) {
+      try {
+        const syncRes = await fetch('/api/archive/sync', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${idToken}`
+          },
+          body: JSON.stringify({
+            audits: { [tk]: prepared },
+            invLogs: expandAuditsArchivedLogsToFlatMap({ [tk]: prepared })
+          })
+        });
+        if (syncRes.ok) {
+          const syncPayload = (await syncRes.json().catch(() => null)) as {
+            revision?: number;
+          } | null;
+          if (syncPayload?.revision) {
+            backendArchiveRevisionRef.current = syncPayload.revision;
+          }
+          setRemoteBackendAudits((prev) => {
+            const next = { ...prev, [tk]: prepared };
+            remoteBackendCountRef.current = Object.keys(next).length;
+            return next;
+          });
+          backendSaved = true;
+        }
+      } catch {
+        // Firestore persistence still proceeds below
+      }
+    }
+
+    const firestoreSaved = await persistAuditDocumentToFirestore(
+      prepared,
+      archivedInvLogs,
+      mergedAliases
+    );
+    if (firestoreSaved) {
+      setRemoteFirestoreAudits((prev) => ({ ...prev, [tk]: prepared }));
+    }
+    return backendSaved || firestoreSaved;
   };
+
+  // Batch-syncs all non-sandbox browser audits (e.g., 60+ local audits) to Shared Backend + Firestore
+  const handleSyncBrowserVaultToBackend = useCallback(
+    async (options: { forceAll?: boolean; isAuto?: boolean } = {}) => {
+      if (browserSyncBusyRef.current) return;
+
+      const targetTickers = options.forceAll
+        ? browserVaultSyncSummary.syncableTickers
+        : browserVaultSyncSummary.unsyncedTickers;
+
+      if (targetTickers.length === 0) {
+        if (!options.isAuto) {
+          await syncSharedBackendArchive(true, true);
+          flashArchiveToast(
+            `All ${browserVaultSyncSummary.syncableTickers.length} non-sandbox browser audits are synced with the Shared Vault`,
+            'hit'
+          );
+        }
+        return;
+      }
+
+      let activeUser = firebaseAuth?.currentUser || archiveUser;
+      if (!activeUser && !options.isAuto) {
+        try {
+          setAuthBusy(true);
+          const signedIn = await signInWithGoogleArchive();
+          if (signedIn) {
+            activeUser = signedIn;
+            await syncServerConfigAndQuota(signedIn);
+          }
+        } catch (err) {
+          flashArchiveToast(
+            err instanceof Error ? err.message : 'Google sign-in cancelled.',
+            'warn'
+          );
+          return;
+        } finally {
+          setAuthBusy(false);
+        }
+      }
+
+      if (!activeUser?.emailVerified) {
+        if (!options.isAuto) {
+          flashArchiveToast(
+            'Sign in with a verified Google account to publish browser audits to the shared backend vault.',
+            'warn'
+          );
+        }
+        return;
+      }
+
+      const idToken = await activeUser.getIdToken().catch(() => null);
+      if (!idToken) return;
+
+      browserSyncBusyRef.current = true;
+      setBrowserSyncBusy(true);
+      setBrowserSyncProgress({ done: 0, total: targetTickers.length });
+
+      try {
+        const batchAudits: Record<string, AuditData> = {};
+        targetTickers.forEach((tk) => {
+          const item = browserVaultSyncSummary.syncableAudits[tk];
+          if (item && !isWhitepaperSandboxAudit(item)) {
+            batchAudits[tk] = item;
+          }
+        });
+
+        let backendSyncedCount = 0;
+        const backendRes = await fetch('/api/archive/sync', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${idToken}`
+          },
+          body: JSON.stringify({
+            audits: batchAudits,
+            invLogs: browserVaultSyncSummary.syncableFlatInvLogs
+          })
+        });
+
+        if (backendRes.ok) {
+          const backendPayload = (await backendRes.json().catch(() => null)) as {
+            syncedCount?: number;
+            revision?: number;
+          } | null;
+          backendSyncedCount =
+            Number(backendPayload?.syncedCount) || Object.keys(batchAudits).length;
+          if (backendPayload?.revision) {
+            backendArchiveRevisionRef.current = backendPayload.revision;
+          }
+          setRemoteBackendAudits((prev) => {
+            const next = { ...prev, ...batchAudits };
+            remoteBackendCountRef.current = Object.keys(next).length;
+            return next;
+          });
+        } else {
+          const errPayload = (await backendRes.json().catch(() => null)) as {
+            error?: string;
+          } | null;
+          if (!options.isAuto) {
+            throw new Error(errPayload?.error || `Backend sync failed (HTTP ${backendRes.status}).`);
+          }
+        }
+
+        // Persist to Firestore Cloud Vault in quota-friendly chunks of 5 (skipping unchanged docs)
+        let firestoreSyncedCount = 0;
+        let firestoreFailedCount = 0;
+        const succeededFirestoreMap: Record<string, AuditData> = {};
+
+        if (firestoreDb) {
+          let completed = 0;
+          const chunkSize = 5;
+          for (let i = 0; i < targetTickers.length; i += chunkSize) {
+            const slice = targetTickers.slice(i, i + chunkSize);
+            await Promise.all(
+              slice.map(async (tk) => {
+                const prepared = batchAudits[tk];
+                if (!prepared) return;
+                const ok = await persistAuditDocumentToFirestore(
+                  prepared,
+                  prepared.archivedInvLogs || {},
+                  prepared.queryAliases || [tk],
+                  { skipIfUnchanged: !options.forceAll }
+                );
+                if (ok) {
+                  firestoreSyncedCount++;
+                  succeededFirestoreMap[tk] = prepared;
+                } else {
+                  firestoreFailedCount++;
+                }
+              })
+            );
+            completed += slice.length;
+            setBrowserSyncProgress({
+              done: Math.min(completed, targetTickers.length),
+              total: targetTickers.length
+            });
+          }
+          if (Object.keys(succeededFirestoreMap).length > 0) {
+            setRemoteFirestoreAudits((prev) => ({ ...prev, ...succeededFirestoreMap }));
+          }
+        } else {
+          setBrowserSyncProgress({ done: targetTickers.length, total: targetTickers.length });
+        }
+
+        if (firestoreDb && firestoreFailedCount > 0) {
+          autoSyncedSignatureRef.current = '';
+          flashArchiveToast(
+            `Synced ${backendSyncedCount} to Backend & ${firestoreSyncedCount}/${targetTickers.length} to Cloud Vault (${firestoreFailedCount} pending retry)`,
+            'warn'
+          );
+        } else {
+          const syncedTotal = Math.max(
+            backendSyncedCount,
+            firestoreSyncedCount,
+            Object.keys(batchAudits).length
+          );
+          flashArchiveToast(
+            `Synced ${syncedTotal} browser audit${syncedTotal === 1 ? '' : 's'} to Shared Backend & Cloud Vault — 0 API credits for all visitors`,
+            'saved'
+          );
+        }
+      } catch (err) {
+        autoSyncedSignatureRef.current = '';
+        if (!options.isAuto) {
+          flashArchiveToast(
+            err instanceof Error
+              ? err.message
+              : 'Failed to sync browser audits to shared backend.',
+            'warn'
+          );
+        }
+      } finally {
+        browserSyncBusyRef.current = false;
+        setBrowserSyncBusy(false);
+        setBrowserSyncProgress(null);
+      }
+    },
+    [archiveUser, browserVaultSyncSummary, syncServerConfigAndQuota, syncSharedBackendArchive]
+  );
+
+  // Automatically sync unsynced local non-sandbox browser audits (e.g., 60 existing browser audits) once signed in
+  useEffect(() => {
+    if (!archiveUser?.emailVerified) return undefined;
+    if (!backendArchiveReady || !firestoreArchiveReady) return undefined;
+    if (browserSyncBusyRef.current || isAuditing) return undefined;
+    if (browserVaultSyncSummary.unsyncedTickers.length === 0) return undefined;
+
+    const sig = `${archiveUser.uid}:${browserVaultSyncSummary.unsyncedTickers.join(',')}`;
+    if (autoSyncedSignatureRef.current === sig) return undefined;
+    autoSyncedSignatureRef.current = sig;
+
+    const timer = window.setTimeout(() => {
+      void handleSyncBrowserVaultToBackend({ forceAll: false, isAuto: true });
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [
+    archiveUser,
+    backendArchiveReady,
+    firestoreArchiveReady,
+    isAuditing,
+    browserVaultSyncSummary.unsyncedTickers,
+    handleSyncBrowserVaultToBackend
+  ]);
 
   const handleGoogleArchiveAuth = async () => {
     if (authBusy) return;
@@ -1833,6 +2303,19 @@ function ThermodynamicAuditApp() {
         return;
       }
 
+      const importedPublic: Record<string, AuditData> = {};
+      const importedSandboxKeys: string[] = [];
+      Object.entries(importedAudits).forEach(([tk, item]) => {
+        if (isWhitepaperSandboxAudit(item)) {
+          importedSandboxKeys.push(tk);
+        } else {
+          importedPublic[tk] = item;
+        }
+      });
+
+      if (importedSandboxKeys.length > 0) {
+        setSandboxTickers((prev) => Array.from(new Set([...prev, ...importedSandboxKeys])));
+      }
       setAudits((prev) => canonicalizeAuditsCollection({ ...prev, ...importedAudits }));
       const cleanedImportedLogs =
         parsed.invLogs && typeof parsed.invLogs === 'object'
@@ -1840,15 +2323,31 @@ function ThermodynamicAuditApp() {
           : {};
       const nextLogsMap =
         Object.keys(cleanedImportedLogs).length > 0
-          ? { ...invLogs, ...cleanedImportedLogs }
+          ? mergeFlatInvLogsMaps(invLogs, cleanedImportedLogs)
           : invLogs;
       if (Object.keys(cleanedImportedLogs).length > 0) {
         setInvLogs(nextLogsMap);
       }
 
-      if (firestoreDb && archiveUser?.emailVerified) {
-        for (const tk of Object.keys(importedAudits)) {
-          await persistAuditToArchive(importedAudits[tk], nextLogsMap, [tk]);
+      if (archiveUser?.emailVerified && Object.keys(importedPublic).length > 0) {
+        const idToken = await getFirebaseIdToken();
+        if (idToken) {
+          await fetch('/api/archive/sync', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${idToken}`
+            },
+            body: JSON.stringify({
+              audits: importedPublic,
+              invLogs: nextLogsMap
+            })
+          }).catch(() => {});
+        }
+        if (firestoreDb) {
+          for (const tk of Object.keys(importedPublic)) {
+            await persistAuditToArchive(importedPublic[tk], nextLogsMap, [tk]);
+          }
         }
       }
 
@@ -2763,12 +3262,14 @@ function ThermodynamicAuditApp() {
   };
 
   // Replays a deterministic 6-second chaotic-to-harmonic reveal animation when pulling from the Archive (0 API credits)
-  const performArchivePullAudit = async (cachedKey: string) => {
-    const baseAudit = audits[cachedKey];
+  const performArchivePullAudit = async (cachedKey: string, auditOverride?: AuditData) => {
+    const baseAudit = auditOverride || audits[cachedKey];
     if (!baseAudit || isAuditing) return;
 
     let effectiveStop = timelineYear;
-    let targetAudit = displayAudits[cachedKey];
+    let targetAudit =
+      displayAudits[cachedKey] ||
+      (auditOverride ? projectAuditAtYear(auditOverride, timelineYear) : null);
     if (!targetAudit) {
       effectiveStop = resolveEarliestTimelineStopForAsset(cachedKey, baseAudit);
       setTimelineYear(effectiveStop);
@@ -2955,6 +3456,7 @@ function ThermodynamicAuditApp() {
       result: null,
       quota: null,
       sandbox: effectiveSandbox,
+      cachedHit: false,
       firstChunkArrived: false,
       serverPhaseDetail: null,
       unlockedCount: 0,
@@ -2979,10 +3481,7 @@ function ThermodynamicAuditApp() {
         body: JSON.stringify({
           query: rawQuery,
           existingBaseline,
-          bypassCache:
-            Boolean(existingBaseline) ||
-            Boolean(whitepaperPdf) ||
-            effectiveTimelineYear !== 'PRESENT',
+          bypassCache: Boolean(existingBaseline) || Boolean(whitepaperPdf),
           timelineYear: effectiveTimelineYear,
           sandbox: effectiveSandbox,
           clientId,
@@ -3055,6 +3554,9 @@ function ThermodynamicAuditApp() {
                 tracker.firstChunkArrived = true;
                 tracker.done = true;
               } else if (evt.type === 'done' && evt.audit) {
+                if (evt.cachedHit) {
+                  tracker.cachedHit = true;
+                }
                 if (typeof evt.sandbox === 'boolean') {
                   tracker.sandbox = tracker.sandbox || evt.sandbox;
                 }
@@ -3133,9 +3635,12 @@ function ThermodynamicAuditApp() {
       if (tracker.failed || tracker.outOfScope) return;
 
       // Stage B: Radial Fission Bubble plunges into the grey main bubble, transferring chaos wave energy
-      setAuditPhase('FUSING');
-      setAuditStatusMsg(`Transferring radial fission chaos energy into $${displayTarget}...`);
-      await new Promise((r) => setTimeout(r, FISSION_FUSE_DURATION_MS));
+      // (Skipped when server returns an instant 0-credit cached archive hit)
+      if (!tracker.cachedHit) {
+        setAuditPhase('FUSING');
+        setAuditStatusMsg(`Transferring radial fission chaos energy into $${displayTarget}...`);
+        await new Promise((r) => setTimeout(r, FISSION_FUSE_DURATION_MS));
+      }
 
       if (tracker.failed || tracker.outOfScope) return;
 
@@ -3283,6 +3788,17 @@ function ThermodynamicAuditApp() {
         flashArchiveToast(
           `Sandbox Preview ($${cleanTicker}${yearBadge}) saved locally in browser only — excluded from public archive${quotaSuffix}`,
           'warn'
+        );
+      } else if (tracker.cachedHit) {
+        setZeroTokenHits((c) => c + 1);
+        setRemoteBackendAudits((prev) => {
+          const next = { ...prev, [cleanTicker]: mergedForArchive };
+          remoteBackendCountRef.current = Object.keys(next).length;
+          return next;
+        });
+        flashArchiveToast(
+          `Archive Hit: Pulled $${cleanTicker}${yearBadge} (${mergedForArchive.grade}) from Shared Backend Vault • 0 API Credits Used`,
+          'hit'
         );
       } else {
         const savedRemotely = await persistAuditToArchive(mergedForArchive, invLogs, [
@@ -3526,7 +4042,12 @@ function ThermodynamicAuditApp() {
           targetAudit,
           invId,
           isGeniusMode,
-          timelineYear
+          timelineYear,
+          sandbox: Boolean(
+            isSandboxMode ||
+              sandboxTickerSet.has(targetAudit.ticker) ||
+              isWhitepaperSandboxAudit(targetAudit)
+          )
         })
       });
 
@@ -3683,7 +4204,12 @@ function ThermodynamicAuditApp() {
           userInput: rawClaim,
           isGeniusMode,
           timelineYear,
-          clientId
+          clientId,
+          sandbox: Boolean(
+            isSandboxMode ||
+              sandboxTickerSet.has(targetAudit.ticker) ||
+              isWhitepaperSandboxAudit(targetAudit)
+          )
         })
       });
 
@@ -3902,7 +4428,12 @@ function ThermodynamicAuditApp() {
           invId,
           userInput: userQuestion,
           isGeniusMode,
-          timelineYear
+          timelineYear,
+          sandbox: Boolean(
+            isSandboxMode ||
+              sandboxTickerSet.has(targetAudit.ticker) ||
+              isWhitepaperSandboxAudit(targetAudit)
+          )
         })
       });
 
@@ -4019,6 +4550,22 @@ function ThermodynamicAuditApp() {
         return;
       }
       await performArchivePullAudit(cachedKey);
+      return;
+    }
+
+    // Refresh shared backend + Cloud Firestore archive right before consuming a live audit slot
+    // so if another visitor or browser synced this ticker, we pull it at 0 API credits
+    const freshServerAudits = await syncSharedBackendArchive(true, true);
+    const lateServerHit =
+      freshServerAudits[normalized] ||
+      (canonicalTarget && freshServerAudits[canonicalTarget]) ||
+      Object.values(freshServerAudits).find(
+        (cand) =>
+          cand.name.toUpperCase().replace(/[^A-Z0-9]/g, '') === normalized ||
+          (Array.isArray(cand.queryAliases) && cand.queryAliases.includes(normalized))
+      );
+    if (lateServerHit && hasDedicatedTimelineCoverage(lateServerHit, timelineYear)) {
+      await performArchivePullAudit(lateServerHit.ticker, lateServerHit);
       return;
     }
 
@@ -9841,6 +10388,92 @@ function ThermodynamicAuditApp() {
                 </div>
               )}
 
+              {/* Shared Cross-Visitor Backend & Browser Vault Sync Card */}
+              <div
+                data-testid="browser-backend-sync-panel"
+                className="p-4 rounded-2xl bg-[#0B0C0E] border border-[#49EACB]/25 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3.5"
+              >
+                <div className="space-y-1">
+                  <div className="font-mono text-xs font-bold text-white flex flex-wrap items-center gap-2">
+                    <Database className="w-3.5 h-3.5 text-[#49EACB] shrink-0" />
+                    <span>Shared Cross-Visitor Backend &amp; Browser Vault Sync</span>
+                    <span
+                      data-testid="shared-vault-cached-badge"
+                      className="px-2 py-0.5 rounded-full bg-[#49EACB]/12 text-[#49EACB] border border-[#49EACB]/35 text-[10px] font-bold tabular-nums"
+                    >
+                      {archivedCloudCount} Shared Vault Cached
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full bg-white/[0.06] text-neutral-200 border border-white/15 text-[10px] font-bold tabular-nums">
+                      {browserVaultSyncSummary.syncableTickers.length} Browser Custom/Updated
+                    </span>
+                    {browserVaultSyncSummary.unsyncedTickers.length > 0 ? (
+                      <span className="px-2 py-0.5 rounded-full bg-[#FACC15]/12 text-[#FACC15] border border-[#FACC15]/35 text-[10px] font-bold tabular-nums">
+                        {browserVaultSyncSummary.unsyncedTickers.length} Pending Shared Sync
+                      </span>
+                    ) : (
+                      <span className="px-2 py-0.5 rounded-full bg-[#49EACB]/10 text-[#49EACB] border border-[#49EACB]/30 text-[10px] font-bold">
+                        All Synced
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-neutral-400 leading-relaxed">
+                    Every non-sandbox audit, single-invariant pull, challenge verdict, and breakdown
+                    syncs across all visitors via the shared backend and Cloud Vault to eliminate
+                    duplicate API calls.{' '}
+                    <strong className="text-amber-300/90">
+                      Builder Sandbox &amp; imported PDF whitepaper simulations (
+                      {browserVaultSyncSummary.skippedSandboxTickers.length} local) are strictly
+                      isolated and never synced publicly.
+                    </strong>
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    data-testid="pull-shared-archive-button"
+                    disabled={pullArchiveBusy || browserSyncBusy}
+                    onClick={() => void handleManualPullSharedArchive()}
+                    className="px-3.5 py-2 rounded-full font-mono text-xs font-bold shrink-0 transition border flex items-center gap-1.5 bg-[#121418] text-neutral-200 border-white/15 hover:bg-[#1A1E26] disabled:opacity-45"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${pullArchiveBusy ? 'animate-spin' : ''}`} />
+                    <span>{pullArchiveBusy ? 'Pulling...' : 'Pull Shared Archive'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    data-testid="sync-browser-vault-button"
+                    disabled={
+                      browserSyncBusy ||
+                      authBusy ||
+                      browserVaultSyncSummary.syncableTickers.length === 0
+                    }
+                    onClick={() =>
+                      void handleSyncBrowserVaultToBackend({
+                        forceAll: browserVaultSyncSummary.unsyncedTickers.length === 0,
+                        isAuto: false
+                      })
+                    }
+                    className="px-4 py-2 rounded-full font-mono text-xs font-bold shrink-0 transition border flex items-center gap-1.5 bg-[#49EACB]/15 text-[#49EACB] border-[#49EACB]/45 hover:bg-[#49EACB]/25 disabled:opacity-45"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${browserSyncBusy ? 'animate-spin' : ''}`} />
+                    <span>
+                      {browserSyncBusy && browserSyncProgress
+                        ? `Syncing ${browserSyncProgress.done}/${browserSyncProgress.total}...`
+                        : browserSyncBusy
+                        ? 'Syncing Vault...'
+                        : !archiveUser && browserVaultSyncSummary.syncableTickers.length > 0
+                        ? `Sign In & Sync ${browserVaultSyncSummary.syncableTickers.length} Browser Audits`
+                        : browserVaultSyncSummary.unsyncedTickers.length > 0
+                        ? `Sync ${browserVaultSyncSummary.unsyncedTickers.length} Browser Audits`
+                        : browserVaultSyncSummary.syncableTickers.length > 0
+                        ? `Re-Sync ${browserVaultSyncSummary.syncableTickers.length} Browser Audits`
+                        : '0 Local Browser Audits'}
+                    </span>
+                  </button>
+                </div>
+              </div>
+
               {/* Signed-In Member Builder Sandbox PDF Whitepaper Audit Panel */}
               <WhitepaperAuditPanel
                 isAuthenticated={Boolean(archiveUser)}
@@ -10028,7 +10661,7 @@ function ThermodynamicAuditApp() {
                       type="button"
                       onClick={() =>
                         copyTextToClipboard(
-                          JSON.stringify({ audits, invLogs }, null, 2),
+                          JSON.stringify({ audits: nonSandboxAudits, invLogs }, null, 2),
                           'archive-json'
                         )
                       }

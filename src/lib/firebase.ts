@@ -29,7 +29,12 @@ import {
   sanitizeGainsCohortRecord,
   type GainsCohortRecord
 } from '../data/gainsCohortData.ts';
-import { sanitizeWhitepaperSourceMeta } from '../data/whitepaperAndFissionAudit.ts';
+import { isWhitepaperSandboxAudit } from '../data/whitepaperAndFissionAudit.ts';
+import {
+  computeAuditSyncFingerprint,
+  normalizeArchiveConsensusFamily,
+  normalizeArchiveGrade
+} from '../data/archiveSyncEngine.ts';
 
 export enum OperationType {
   CREATE = 'create',
@@ -170,9 +175,13 @@ export function sanitizeForArchive<T>(val: T): T {
 export async function persistAuditDocumentToFirestore(
   auditToSave: AuditData,
   archivedInvLogs: Record<string, InvariantLogEntry[]>,
-  mergedAliases: string[]
+  mergedAliases: string[],
+  options: { skipIfUnchanged?: boolean } = {}
 ): Promise<boolean> {
   if (!firestoreDb || !firebaseAuth?.currentUser) return false;
+  // Never sync Builder Sandbox / PDF whitepaper simulations to shared Firestore archive
+  if (isWhitepaperSandboxAudit(auditToSave)) return false;
+
   const user = firebaseAuth.currentUser;
   if (!user.emailVerified) return false;
 
@@ -181,26 +190,80 @@ export async function persistAuditDocumentToFirestore(
     .replace(/[^A-Z0-9_-]/g, '')
     .slice(0, 16);
   if (!tk) return false;
+  if (!Array.isArray(auditToSave.invariants) || auditToSave.invariants.length < 6) {
+    return false;
+  }
 
   const docPath = `archived_audits/${tk}`;
   const docRef = doc(firestoreDb, 'archived_audits', tk);
 
   try {
     const existingSnap = await getDoc(docRef);
+    if (options.skipIfUnchanged && existingSnap.exists()) {
+      const existingData = existingSnap.data() as unknown as AuditData;
+      const incomingFp = computeAuditSyncFingerprint({
+        ...auditToSave,
+        ticker: tk,
+        archivedInvLogs
+      });
+      const existingFp = computeAuditSyncFingerprint({
+        ...existingData,
+        ticker: tk
+      });
+      if (incomingFp && incomingFp === existingFp) {
+        return true;
+      }
+    }
+
+    const boundedInvariants = auditToSave.invariants.slice(0, 6);
+    const sovScore = Math.min(1, Math.max(0, Number(boundedInvariants[0]?.score) || 0));
+    const costScore = Math.min(1, Math.max(0, Number(boundedInvariants[1]?.score) || 0));
+    const clampedTotal = Math.min(6, Math.max(0, Number(auditToSave.totalScore) || 0));
+    const safeFamily = normalizeArchiveConsensusFamily(auditToSave.consensusFamily, costScore);
+    const safeGrade = normalizeArchiveGrade(
+      auditToSave.grade,
+      clampedTotal,
+      costScore,
+      sovScore
+    );
+    const safeName = String(auditToSave.name || '').trim().slice(0, 120) || tk;
+    const safeArchitecture =
+      String(auditToSave.architecture || '').trim().slice(0, 400) || 'Audited Protocol';
+    const safeCertainty =
+      String(auditToSave.certainty || '').trim().slice(0, 64) || 'HIGH CERTAINTY';
+    const safeConclusion =
+      String(auditToSave.conclusion || '').trim().slice(0, 4000) ||
+      'Evaluated via thermodynamic invariants.';
+    const cleanAliases = Array.from(
+      new Set(
+        [tk, ...mergedAliases]
+          .map((al) => String(al || '').trim().slice(0, 48))
+          .filter((al) => al.length > 0)
+      )
+    ).slice(0, 20);
+    const safeArchivedAtLabel =
+      String(auditToSave.archivedAtLabel || '').trim().slice(0, 64) ||
+      new Date()
+        .toLocaleString([], {
+          month: 'short',
+          day: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit'
+        })
+        .slice(0, 64) ||
+      'Archived';
+
     const baseFields = sanitizeForArchive({
       ticker: tk,
-      name: String(auditToSave.name || tk).slice(0, 120),
-      consensusFamily: auditToSave.consensusFamily,
-      architecture: String(auditToSave.architecture || 'Audited Protocol').slice(0, 400),
-      grade: auditToSave.grade,
-      totalScore: Number(auditToSave.totalScore) || 0,
-      certainty: String(auditToSave.certainty || 'HIGH CERTAINTY').slice(0, 64),
-      conclusion: String(auditToSave.conclusion || 'Evaluated via thermodynamic invariants.').slice(
-        0,
-        4000
-      ),
-      invariants: (auditToSave.invariants || []).slice(0, 6),
-      queryAliases: (mergedAliases.length > 0 ? mergedAliases : [tk]).slice(0, 20),
+      name: safeName,
+      consensusFamily: safeFamily,
+      architecture: safeArchitecture,
+      grade: safeGrade,
+      totalScore: clampedTotal,
+      certainty: safeCertainty,
+      conclusion: safeConclusion,
+      invariants: boundedInvariants,
+      queryAliases: cleanAliases.length > 0 ? cleanAliases : [tk],
       archivedInvLogs,
       sources: (auditToSave.freshSources || auditToSave.sources || []).slice(0, 12),
       ...(Array.isArray(auditToSave.historicalSnapshots) && auditToSave.historicalSnapshots.length > 0
@@ -210,19 +273,9 @@ export async function persistAuditDocumentToFirestore(
       auditToSave.auditedAtTimelineYear.trim().length > 0
         ? { auditedAtTimelineYear: auditToSave.auditedAtTimelineYear.trim().slice(0, 16) }
         : {}),
-      ...(sanitizeWhitepaperSourceMeta(auditToSave.whitepaperSource)
-        ? { whitepaperSource: sanitizeWhitepaperSourceMeta(auditToSave.whitepaperSource) }
-        : {}),
       isArchived: true as const,
-      archivedAtMs: Date.now(),
-      archivedAtLabel: new Date()
-        .toLocaleString([], {
-          month: 'short',
-          day: 'numeric',
-          hour: '2-digit',
-          minute: '2-digit'
-        })
-        .slice(0, 64)
+      archivedAtMs: Math.max(1, Number(auditToSave.archivedAtMs) || Date.now()),
+      archivedAtLabel: safeArchivedAtLabel
     });
 
     if (!existingSnap.exists()) {

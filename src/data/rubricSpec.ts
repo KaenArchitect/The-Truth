@@ -94,6 +94,7 @@ export interface AuditData {
   usesSecretTemplate?: boolean;
   auditedAtTimelineYear?: string;
   whitepaperSource?: WhitepaperSourceMeta;
+  archivedInvLogs?: Record<string, InvariantLogEntry[]>;
 }
 
 export interface InvariantLogEntry {
