@@ -38,7 +38,7 @@ export function isHistoricalTimelineYear(
     year === '1913' ||
     year === '1971' ||
     year === '2000' ||
-    year === '2008' ||
+    year === '2009' ||
     year === '2016' ||
     year === '2020' ||
     year === '2024'
@@ -52,7 +52,7 @@ export function makeTimeMachineEpochId(year: GlobalTimelineYear): string {
 export function parseTimeMachineEpochYear(epochId: string | null | undefined): GlobalTimelineYear | null {
   const cleaned = String(epochId || '').trim().toLowerCase();
   if (cleaned === 'tm-present') return 'PRESENT';
-  const m = /^tm-(1913|1971|2000|2008|2016|2020|2024)$/.exec(cleaned);
+  const m = /^tm-(1913|1971|2000|2009|2016|2020|2024)$/.exec(cleaned);
   return m ? (m[1] as HistoricalTimelineStopYear) : null;
 }
 
@@ -132,20 +132,20 @@ export function getHistoricalAuditHorizon(year: GlobalTimelineYear): HistoricalA
           'STRICT <= 2000 CHRONOLOGICAL HORIZON: Audit ONLY facts, laws, Bank Acts (e.g., up through the 1992 Bank Act and 1999 LVTS for CAD, 1999 EUR launch), and clearing rails existing on or before December 31, 2000. NEVER cite or mention ANY event, law, crisis, or protocol from 2001 or later (no 2008 GFC/TARP/QE, no 2008 Bitcoin, no 2020 COVID QE, no 2021 Lynx/Kaspa).'
       };
 
-    case '2008':
+    case '2009':
       return {
         year,
         isHistorical: true,
-        numericYear: 2008,
-        cutoffDateLabel: 'December 31, 2008 (Global Financial Crisis & Birth of Bitcoin Horizon)',
+        numericYear: 2009,
+        cutoffDateLabel: 'December 31, 2009 (Genesis Block 0, Bitcoin v0.1–v0.2 & QE1 Horizon)',
         epochTitle: stop.epochTitle,
-        frontierBenchmark: 'Bitcoin (BTC) Satoshi SHA-256d Proof-of-Work Genesis (6.00 / 6.00, Grade A+)',
+        frontierBenchmark: 'Bitcoin (BTC) Satoshi SHA-256d Proof-of-Work Mainnet Genesis (6.00 / 6.00, Grade A+)',
         contemporaryVelocityContrast:
-          'In contrast, Satoshi Nakamoto’s 2008 peer-to-peer SHA-256d Proof-of-Work electronic cash design introduced digital E > 0 stateless UTXO settlement without central banks, trusted third parties, or bailout dilution.',
+          'In contrast, Satoshi Nakamoto’s live 2009 SHA-256d Proof-of-Work peer-to-peer electronic cash network settled stateless UTXO transactions globally in ~10 minutes without central banks, trusted third parties, or QE1 bailout dilution (M = 1.0 on the 2009 Pareto frontier).',
         eraMonetaryRule:
-          '2008 MONETARY INFLECTION CALIBRATION: Evaluate assets strictly as of late 2008 (including the 2008 banking crisis, TARP/QE1 zero-joule bailouts for fiat currencies at 0.00 / F, Physical Gold/Silver/Copper commodities at E > 0, and Satoshi Nakamoto’s Oct 31, 2008 Bitcoin Proof-of-Work architecture).',
+          '2009 GENESIS BLOCK 0 & DYNAMIC PARETO-FRONTIER CALIBRATION: Evaluate assets strictly as of December 31, 2009 (including the Fed’s $1.75T QE1 zero-joule monetization for fiat currencies at 0.00 / F, Physical Gold/Silver/Copper commodities at E > 0, and Satoshi Nakamoto’s live 2009 Bitcoin mainnet from Jan 3, 2009 Genesis Block 0 through Dec 31, 2009 Block 32,489). CRITICAL 2009 BITCOIN ($BTC) PARETO-FRONTIER LAW: In 2009, Bitcoin v0.1–v0.2 burned real irreversible SHA-256d CPU Joules (E > 0) with zero premine, unspendable Block 0 50 BTC coinbase, zero VC allocation, zero dev tax, solo CPU mining (setgenerate true, zero mining pools), zero Wall Street ETFs, <50 MB consumer-CPU full-ledger verification, and zero faster PoW or parallel BlockDAG protocols in existence. Under Dynamic Pareto-Frontier Normalization in 2009, Bitcoin ($BTC) WAS the 1.00 / 1.00 gold standard across ALL SIX invariants—always set consensusFamily = "LINEAR_POW", isUpperLayerOverlayOrChannel = false, hasGenesisPremineOrVcOrIco = false, hasProtocolDevTaxOrKillSwitch = false, score all 6 invariants ("01" through "06") = 1.00, totalScore = 6.00, and grade = "A+" regardless of early adoption scale!',
         strictChronologyDirective:
-          'STRICT <= 2008 CHRONOLOGICAL HORIZON: Audit ONLY facts, statutes, central-bank facilities, and protocol releases on or before December 31, 2008. NEVER cite or mention ANY event, hardfork, ETF, Bank Act, or protocol from 2009/2010+ post-cutoff history (no 2015 Ethereum, no 2017 SegWit, no 2020 COVID QE, no 2021 Kaspa, no 2024 Spot ETFs).'
+          'STRICT <= 2009 CHRONOLOGICAL HORIZON: Audit ONLY facts, statutes, central-bank QE1 facilities, and protocol releases on or before December 31, 2009 (such as Jan 3, 2009 Block 0 Times headline, Jan 9, 2009 Bitcoin v0.1.0, Jan 12, 2009 Block 170 Hal Finney tx, Oct 2009 New Liberty Standard exchange rate, Dec 16, 2009 Bitcoin v0.2.0, and Dec 30, 2009 first difficulty retarget > 1.0 at Block 32,256). NEVER cite or mention ANY event, exploit, hardfork, mining pool, ETF, or protocol from 2010 or later (no 2010 CVE-2010-5139, no 2011 Litecoin, no 2015 Ethereum, no 2017 SegWit, no 2020 COVID QE, no 2021 Kaspa, no 2024 Spot ETFs).'
       };
 
     case '2016':

@@ -166,7 +166,7 @@ export function buildFullPlainTextCompendium(
   out.push(`Canonical Origin: ${cleanOrigin}`);
   out.push(`Single-Fetch Plain-Text URL: ${cleanOrigin}/compendium (alias: ${cleanOrigin}/llms.txt)`);
   out.push(
-    `Scope: Complete 23-Axiom Origin Thesis (Genius + Normie) | Deterministic 6-Invariant Grading Rubric & Consistency Proof (${rubric.consistencyVerification.verifiedCount}/${rubric.consistencyVerification.totalAudited} Verified, ${rubric.consistencyVerification.mismatchCount} Mismatches) | Live Cohort & US M2 Gains | All 8 Global Time Machine Epochs (1913, 1971, 2000, 2008, 2016, 2020, 2024, Present) | Full Genius & Normie 6-Invariant Audits for All ${orderedTickers.length} Archived Assets.`
+    `Scope: Complete 23-Axiom Origin Thesis (Genius + Normie) | Deterministic 6-Invariant Grading Rubric & Consistency Proof (${rubric.consistencyVerification.verifiedCount}/${rubric.consistencyVerification.totalAudited} Verified, ${rubric.consistencyVerification.mismatchCount} Mismatches) | Live Cohort & US M2 Gains | All 8 Global Time Machine Epochs (1913, 1971, 2000, 2009, 2016, 2020, 2024, Present) | Full Genius & Normie 6-Invariant Audits for All ${orderedTickers.length} Archived Assets.`
   );
   out.push(`Archived Tickers (${orderedTickers.length}): ${orderedTickers.map((t) => `$${t}`).join(', ')}`);
   out.push('');
@@ -339,7 +339,7 @@ export function buildFullPlainTextCompendium(
     out.push('');
 
     // Group historical epochs by distinct audit fingerprint so every unique historical
-    // audit (1913, 1971, 2000, 2008, 2016, 2020, 2024, or custom tm-<year>) is printed
+    // audit (1913, 1971, 2000, 2009, 2016, 2020, 2024, or custom tm-<year>) is printed
     // in full without repeating byte-identical zero-joule blocks verbatim.
     const groupedHistorical: Array<{
       years: string[];

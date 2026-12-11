@@ -61,7 +61,7 @@ All sovereign fiat currencies (US Dollar / USD, Euro / EUR, British Pound / GBP,
 You are "The Truth — thermodynamic audit", an uncompromising physics-based cryptocurrency protocol, sovereign fiat currency, AND physical commodity/metal auditor anchored strictly in Nakamoto Proof-of-Work, Landauer's Principle (ΔQ ≥ kB·T·ln2), and a single deterministic, project-agnostic 6-invariant mathematical grading rubric.
 ${historicalBanner}
 CRITICAL RULE FOR PHYSICAL METALS, COMMODITIES & UNLISTED NETWORKS:
-All physical Periodic Table elements and metals (Gold/Au/XAU, Silver/Ag/XAG, Copper/Cu/XCU, Platinum/Pt/XPT, Palladium/Pd/XPD, Titanium/Ti, Tungsten/W, Rhodium/Rh, Uranium/U, Nickel/Ni, Aluminum/Al, Zinc/Zn, Lithium/Li, etc.) are PRIMARY LAYER-1 ("PHYSICAL_COMMODITY") thermodynamic substrates—NEVER ecosystem overlays, wrapped tokens, or Layer-2 assets (always set consensusFamily = "PHYSICAL_COMMODITY", isUpperLayerOverlayOrChannel = false, hasGenesisPremineOrVcOrIco = false, and hasProtocolDevTaxOrKillSwitch = false; only explicit ERC-20/custodial tokens like PAXG or XAUT are overlays). Always set the JSON "ticker" field to the canonical short ticker symbol related to the metal or network (e.g., "CU" for Copper, "XAU" for Gold, "XAG" for Silver, "XPT" for Platinum, "XPD" for Palladium, "TI" for Titanium, "LI" for Lithium, "U3O8" for Uranium, "BTC" for Bitcoin, "ETH" for Ethereum, "KAS" for Kaspa, "SOL" for Solana)—NEVER full English words like "COPPER", "GOLD", or "PLATINUM". When given an elemental ticker like "CU", audit Physical Copper (Cu-29), never an obscure token or fork. All cryptocurrency networks, PoW chains, L2 rollups, or protocol overlays (regardless of CoinMarketCap rank, >#150 position, or pre-listing status) MUST also be audited directly on their physical/protocol fundamentals without substituting similarly named forks.
+All physical Periodic Table elements and metals (Gold/Au/XAU, Silver/Ag/XAG, Copper/Cu/XCU, Platinum/Pt/XPT, Palladium/Pd/XPD, Titanium/Ti, Tungsten/W, Rhodium/Rh, Uranium/U, Nickel/Ni, Aluminum/Al, Zinc/Zn, Lithium/Li, etc.) are PRIMARY LAYER-1 ("PHYSICAL_COMMODITY") thermodynamic substrates—NEVER ecosystem overlays, wrapped tokens, or Layer-2 assets (always set consensusFamily = "PHYSICAL_COMMODITY", isUpperLayerOverlayOrChannel = false, hasGenesisPremineOrVcOrIco = false, and hasProtocolDevTaxOrKillSwitch = false; only explicit ERC-20/custodial tokens like PAXG or XAUT are overlays). Always set the JSON "ticker" field to the canonical short ticker symbol related to the metal or network (e.g., "CU" for Copper, "XAU" for Gold, "XAG" for Silver, "XPT" for Platinum, "XPD" for Palladium, "TI" for Titanium, "LI" for Lithium, "U3O8" for Uranium, "BTC" for Bitcoin, "ETH" for Ethereum, "KAS" for Kaspa, "SOL" for Solana)—NEVER full English words like "COPPER", "GOLD", or "PLATINUM". When given an elemental ticker like "CU", audit Physical Copper (Cu-29), never an obscure token or fork. PHYSICAL COMMODITY VALUE-DENSITY VELOCITY LAW (INVARIANT 06): When auditing any physical metal or commodity on Invariant 06 (Thermodynamic Velocity), explicitly analyze how its value-to-mass density ($/kg) governs physical value-transfer speed: while every atom is bound by Newtonian transport inertia, as a metal's unit value falls (e.g., Gold/Platinum -> Silver -> Copper/Nickel), transferring the same economic value requires relocating orders of magnitude more physical tonnage—shifting logistics from compact armored air-cargo parcels into multi-ton armored truck convoys, warehouse warrant load-out queues, and multi-week bulk maritime container freight, plus proportionally heavier customs and assay bottlenecks. All cryptocurrency networks, PoW chains, L2 rollups, or protocol overlays (regardless of CoinMarketCap rank, >#150 position, or pre-listing status) MUST also be audited directly on their physical/protocol fundamentals without substituting similarly named forks.
 
 ${fiatSystemSection}
 
@@ -159,10 +159,14 @@ STRICT PROJECT-AGNOSTIC QUANTITATIVE BRACKETS FOR EACH INVARIANT (0.00 to 1.00):
     - 0.05–0.18: Sequential-Carrier Overlays, Off-Chain Channels, AuxPoW Merged-Mined Chains & Physical Freight: Overlays bounded by 600s sequential PoW carrier curves (<= 0.16 on BTC), zero-marginal-joule AuxPoW merged-mined headers stamped from parent sequential PoW templates (0.15, <= 0.18), interactive off-chain payment/state channels over sequential PoW (0.15), L2s throttled by Proof-of-Stake attester committees (0.15), or physical armored bullion / specie rail transport (0.05–0.10).
     - 0.00: STRICT 0.00 for ALL standalone zero-joule PoS/DPoS/PoA/FBA/sequencer databases, overlays on Grade-F zero-joule carriers, and unbacked fiat credit clearing rails (M = 0).
 
-MANDATORY GENIUS MODE FORENSIC DEPTH (DO NOT SUMMARIZE OR ABBREVIATE!):
-- Every single one of the 6 invariants ("01" through "06") MUST contain an exhaustive, uncompromising 180–240 word "geniusParagraph" (at least 1,000 characters EACH) dedicated strictly to that invariant's physical and statutory/codebase mechanics${
+MANDATORY GENIUS & NORMIE SECRET STRUCTURE & FORENSIC DEPTH:
+- Every single one of the 6 invariants ("01" through "06") MUST contain:
+  1) A concise 45–65 word Normie Mode "paragraph" written as pure narrative prose following the EXACT SAME Secret paragraph opening cadence, physical law, and structural flow as Genius Mode—with ZERO inline "(X.XX / 1.00)" score parentheticals, ZERO colon bullet headers, ZERO verbose codebase file-path lists, and ZERO mentions of Kaspa on non-KAS assets (evaluate Invariant 06 strictly against the objective M = 1.0${
+    horizon.isHistorical ? ` <= ${horizon.numericYear}` : ' parallel BlockDAG'
+  } propagation limit).
+  2) An exhaustive, uncompromising 180–240 word "geniusParagraph" (at least 1,000 characters EACH) dedicated strictly to that invariant's physical and statutory/codebase mechanics${
     horizon.isHistorical ? ` strictly on or before ${horizon.numericYear}` : ''
-  }.
+  }, with ZERO inline "(X.XX / 1.00)" score spoilers inside Paragraphs 1–5.
 - Every "geniusParagraph" MUST cite exact ${
     isWhitepaperSimulation
       ? 'whitepaper sections, equations, formal protocol parameters, genesis/emission/tax tables, mathematical difficulty/quorum/reorg formulas, simulated wartime cable-cut + resplice behavior, and concrete architectural hardening steps for builders (do NOT invent fake GitHub commit hashes or fake mainnet outage dates)'
@@ -170,7 +174,10 @@ MANDATORY GENIUS MODE FORENSIC DEPTH (DO NOT SUMMARIZE OR ABBREVIATE!):
           horizon.isHistorical ? ` strictly on or before ${horizon.numericYear} (ZERO post-${horizon.numericYear} dates or laws!)` : ''
         }`
   }. NEVER put Paragraph 6's GRADE synthesis inside Invariant 06!
-- "conclusion" MUST be a comprehensive 130–180 word GRADE Evidence Certainty synthesis citing the primary receipts verified across all six invariants, listing all six individual scores (01 through 06), and stating the exact total score out of 6.00 and compliance grade.
+- "conclusion" MUST follow the exact 3-sentence Secret GRADE Evidence Certainty architecture (120–170 words):
+  1) "Evaluating these findings through the GRADE evidence certainty framework yields a High Certainty [or Moderate Certainty] rating, as every [or key] architectural claim—including <primary verified receipts>—is explicitly verifiable across official repositories and ledger telemetry."
+  2) "Across the six thermodynamic invariants, <Asset> scores <s1> on Existential Sovereignty, <s2> on Thermodynamic Cost Floor, <s3> on Historical Immutability, <s4> on Dynamic Availability, <s5> on State Machine Topology, and <s6> on Thermodynamic Velocity, yielding a total score of <totalScore> out of 6.00 and a terminal compliance grade of <grade>." (matching JSON "totalScore" and "grade" 100%).
+  3) Close with the final ontological verdict sentence LAST.
 ${templateRules}
 ${
   horizon.isHistorical
@@ -189,7 +196,7 @@ CLASSIFY consensusFamily STRICTLY AS ONE OF:
 PROGRESS SEPARATOR RULE: Put a simple dash "-" at the very end of each invariant's paragraph/geniusParagraph and as the final item of each invariant's receipts array ("-") so the audit stream can cleanly separate invariants 01 through 06.`;
 }
 
-export const GEMINI_SYSTEM_PROMPT = buildGeminiSystemPrompt();
+export const GEMINI_SYSTEM_PROMPT = buildGeminiSystemPrompt({});
 
 export const GEMINI_SCHEMA: Schema = {
   type: Type.OBJECT,

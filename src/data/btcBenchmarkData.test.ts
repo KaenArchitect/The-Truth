@@ -175,7 +175,7 @@ test('historical Time Machine stops (2024, 2020, 1971) dynamically update BTC ba
   assert.equal(sum2020.assets.some((a) => a.key === 'KAS'), false);
   assert.equal(sum2020.cohortMatrix.some((r) => r.ticker === 'KAS'), false);
   const eth2020 = sum2020.cohortMatrix.find((r) => r.ticker === 'ETH')!;
-  assert.equal(eth2020.grade, 'D+');
+  assert.equal(eth2020.grade, 'D');
   assert.equal(eth2020.side, 'PASSED');
 
   // 1971 Bretton Woods -> KAS & ETH Pre-Genesis, Gold $35 (Since 1971), SPX 92.15

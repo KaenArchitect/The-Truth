@@ -136,7 +136,8 @@ test('Historical 1971 CAD normalization never leaks Present 1992 baseline or 202
   const mergedRoot = attachHistoricalAuditToBaseline(presentCadAudit, audit1971Cad, '1971');
   assert.equal(hasDedicatedTimelineCoverage(mergedRoot, 'PRESENT'), true);
   assert.equal(hasDedicatedTimelineCoverage(mergedRoot, '1971'), true);
-  assert.equal(hasDedicatedTimelineCoverage(mergedRoot, '1913'), false);
+  assert.equal(hasDedicatedTimelineCoverage(mergedRoot, '1913'), true);
+  assert.equal(hasDedicatedTimelineCoverage(mergedRoot, '2000'), false);
 
   const projectedPresent = projectAuditAtYear(mergedRoot, 'PRESENT');
   assert.ok(projectedPresent);
@@ -206,4 +207,97 @@ test('mergeHistoricalSnapshots unions non-overlapping epochs in chronological or
   // Merging again with an extra epoch preserves all existing epochs
   const extraMerged = mergeHistoricalSnapshots(step3.historicalSnapshots, step2.historicalSnapshots);
   assert.deepEqual((extraMerged || []).map((s) => s.epochId), ['tm-1913', 'tm-1971', 'tm-present']);
+});
+
+test('Retired tm-2008 snapshots are stripped on merge and 2009 Bitcoin ($BTC) deterministically calibrates to 6.00 / 6.00 (Grade A+)', () => {
+  const poisonedTm2008 = {
+    epochId: 'tm-2008',
+    epochLabel: 'Time Machine · 2008 Epoch',
+    scrubberLabel: '2008 Live AI',
+    dateOrHeight: '<= Dec 31, 2008',
+    frontierContext: '2008 Pre-Mainnet Whitepaper',
+    foundationalMassValid: false,
+    arbitrageCapTriggered: false,
+    consensusFamily: 'ZERO_JOULE_BFT' as const,
+    architecture: 'Pre-Genesis Whitepaper Specification (0 Joules in 2008)',
+    terminalGrade: 'F',
+    totalScore: 0,
+    verdictSummary: 'Poisoned pre-mainnet 2008 snapshot',
+    invariants: Object.fromEntries(
+      ['01', '02', '03', '04', '05', '06'].map((id) => [
+        id,
+        {
+          id,
+          label: `Invariant ${id}`,
+          score: 0,
+          status: 'VOID_UNANCHORED' as const,
+          telemetry: '0 Joules',
+          normieParagraph: 'Bitcoin Genesis Block 0 had not been mined yet in 2008.',
+          geniusParagraph: 'Z'.repeat(340),
+          receipts: ['Whitepaper Oct 31, 2008']
+        }
+      ])
+    )
+  };
+
+  // Single-array and dual-array mergeHistoricalSnapshots both purge retired tm-2008
+  const cleanedSingle = mergeHistoricalSnapshots([poisonedTm2008], undefined);
+  assert.equal(cleanedSingle, undefined);
+
+  const horizon2009 = getHistoricalAuditHorizon('2009');
+  assert.equal(horizon2009.isHistorical, true);
+  assert.equal(horizon2009.numericYear, 2009);
+  assert.match(horizon2009.eraMonetaryRule, /totalScore = 6\.00, and grade = "A\+"/);
+
+  // Even if a live model under-scores 2009 Bitcoin, normalizeAuditPayload + enforceEnergyArbitrageLawOnAudit locks 2009 BTC at 6.00 / A+
+  const raw2009Btc = makeRawFiatPayload({
+    ticker: 'BTC',
+    name: 'Bitcoin',
+    consensusFamily: 'LINEAR_POW',
+    isUpperLayerOverlayOrChannel: false,
+    hasGenesisPremineOrVcOrIco: false,
+    hasProtocolDevTaxOrKillSwitch: false,
+    architecture: 'Bitcoin v0.1.0 SHA-256d Proof-of-Work • Genesis Block 0 (2009)',
+    invariants: ['01', '02', '03', '04', '05', '06'].map((id) => ({
+      id,
+      score: 0.75,
+      telemetry: 'Jan 3, 2009 Block 0 • SHA-256d CPU PoW • 0 Premine',
+      paragraph:
+        'In January 2009, Satoshi Nakamoto launched Bitcoin Block 0 with zero premine and irreversible SHA-256d CPU Proof-of-Work. -',
+      geniusParagraph:
+        'In January 2009, Bitcoin v0.1.0 established the first thermodynamically anchored digital bearer currency in human history via SHA-256d Proof-of-Work and UTXO Script verification with zero premine and zero administrative keys. '.repeat(
+          2
+        ) + '-',
+      receipts: ['Genesis Block 0 (Jan 3, 2009)', 'Bitcoin v0.1.0 SHA-256d PoW', '-']
+    }))
+  });
+
+  const normalized2009Btc = normalizeAuditPayload(
+    raw2009Btc,
+    'BTC',
+    'BTC',
+    null,
+    [],
+    null,
+    false,
+    {
+      timelineYear: '2009',
+      contemporaryVelocityContrast: horizon2009.contemporaryVelocityContrast
+    }
+  );
+
+  assert.equal(normalized2009Btc.consensusFamily, 'LINEAR_POW');
+  assert.equal(normalized2009Btc.totalScore, 6.0);
+  assert.equal(normalized2009Btc.grade, 'A+');
+  assert.deepEqual(
+    normalized2009Btc.invariants.map((inv) => inv.score),
+    [1, 1, 1, 1, 1, 1]
+  );
+  assert.match(normalized2009Btc.conclusion, /6\.00 \/ 6\.00 \(Grade A\+\)/);
+
+  const attached = attachHistoricalAuditToBaseline(normalized2009Btc, normalized2009Btc, '2009');
+  const projected2009 = projectAuditAtYear(attached, '2009');
+  assert.ok(projected2009);
+  assert.equal(projected2009.totalScore, 6.0);
+  assert.equal(projected2009.grade, 'A+');
 });

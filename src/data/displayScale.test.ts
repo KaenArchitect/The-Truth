@@ -3,12 +3,16 @@ import assert from 'node:assert/strict';
 import {
   BASE_SIDEBAR_BUBBLE_SIZE_PX,
   BASE_STAGE_SIZE_PX,
+  computeCompareSidebarMaxHeightPx,
   computeConstellationScale,
   computeDisplayLayoutMetrics,
+  computeSyncBreakdownAvailableWidth,
+  computeSyncBreakdownSidebarClearancePx,
   computeSyncInvariantGridLayout,
   isBrowserZoomAtLeast150,
   resolveDisplayScaleTier,
-  shouldShowFloatingCornerControls
+  shouldShowFloatingCornerControls,
+  shouldSlideDownLandauerFooter
 } from './displayScale.ts';
 import { getConstellationLayout } from '../components/OrbitalNodes.tsx';
 
@@ -265,7 +269,7 @@ test('mobile vertical 2-pin constellation maximizes bubble size while fitting Pi
   }
 });
 
-test('shouldShowFloatingCornerControls persists across landing, single idle, and multi-pin scroll, and hides on single-bubble cards or modals', () => {
+test('shouldShowFloatingCornerControls persists across landing, single-bubble hover cards, and multi-pin scroll, and hides only on modals or tutorial', () => {
   assert.equal(
     shouldShowFloatingCornerControls({
       isAnyModalOpen: false,
@@ -291,7 +295,7 @@ test('shouldShowFloatingCornerControls persists across landing, single idle, and
     true
   );
 
-  // Single bubble stage with quick-scan invariant card pulled hides Tutorial & Donate
+  // Single bubble stage with quick-scan invariant hover card keeps Tutorial & Donate visible
   assert.equal(
     shouldShowFloatingCornerControls({
       isAnyModalOpen: false,
@@ -301,7 +305,7 @@ test('shouldShowFloatingCornerControls persists across landing, single idle, and
       isAuditing: false,
       hasActiveHoveredInvariant: true
     }),
-    false
+    true
   );
 
   // Multi-pin comparison keeps controls floating even while hovering Sync Invariant rows
@@ -343,8 +347,12 @@ test('shouldShowFloatingCornerControls persists across landing, single idle, and
   );
 });
 
-test('computeSyncInvariantGridLayout deterministically fits 1, 2, 3, or 4 description columns cleanly across viewports', () => {
-  // Mobile (390x844 -> ~358px arena) and tablet (768x1024 -> 376px, 1024x768 -> 536px): 1 column
+test('computeSyncBreakdownAvailableWidth and computeSyncInvariantGridLayout expand 2, 3, and 4 audit comparisons across the full non-colliding screen width', () => {
+  // Mobile (390x844 -> 358px full width) and narrow container widths (376px, 536px): 1 column
+  assert.equal(
+    computeSyncBreakdownAvailableWidth({ viewportWidth: 390, stackBasketsBelow: true }),
+    358
+  );
   for (const w of [358, 376, 536]) {
     for (const count of [2, 3, 4]) {
       const grid = computeSyncInvariantGridLayout({ availableWidth: w, count });
@@ -352,46 +360,108 @@ test('computeSyncInvariantGridLayout deterministically fits 1, 2, 3, or 4 descri
     }
   }
 
-  // Compact laptop (1280x800 -> 700px arena): 2 columns across 2, 3, and 4 pins
-  for (const count of [2, 3, 4]) {
-    const laptop = computeSyncInvariantGridLayout({ availableWidth: 700, count });
-    assert.equal(laptop.columns, 2);
-    assert.ok(laptop.estimatedCardWidthPx >= 310);
-  }
+  // User's 1339px desktop viewport & standard 1440px MacBook use full screen width minus 48px outer margin
+  const w1339 = computeSyncBreakdownAvailableWidth({ viewportWidth: 1339, stackBasketsBelow: false });
+  assert.equal(w1339, 1291);
+  const g1339Two = computeSyncInvariantGridLayout({ availableWidth: w1339, count: 2 });
+  assert.equal(g1339Two.columns, 2);
+  assert.equal(g1339Two.containerMaxWidthPx, 1291);
+  assert.ok(g1339Two.estimatedCardWidthPx >= 615);
 
-  // Standard MacBook (1440x900 -> 860px arena): 3 across for 3 pins, 2x2 symmetric for 4 pins
-  const mbp3 = computeSyncInvariantGridLayout({ availableWidth: 860, count: 3 });
+  const g1339Three = computeSyncInvariantGridLayout({ availableWidth: w1339, count: 3 });
+  assert.equal(g1339Three.columns, 3);
+  assert.equal(g1339Three.containerMaxWidthPx, 1291);
+  assert.ok(g1339Three.estimatedCardWidthPx >= 405);
+
+  const w1440 = computeSyncBreakdownAvailableWidth({ viewportWidth: 1440, stackBasketsBelow: false });
+  assert.equal(w1440, 1392);
+  const mbp2 = computeSyncInvariantGridLayout({ availableWidth: w1440, count: 2 });
+  assert.equal(mbp2.columns, 2);
+  assert.equal(mbp2.containerMaxWidthPx, 1392);
+  assert.ok(mbp2.estimatedCardWidthPx >= 665);
+
+  const mbp3 = computeSyncInvariantGridLayout({ availableWidth: w1440, count: 3 });
   assert.equal(mbp3.columns, 3);
-  assert.ok(mbp3.estimatedCardWidthPx >= 260);
+  assert.equal(mbp3.containerMaxWidthPx, 1392);
+  assert.ok(mbp3.estimatedCardWidthPx >= 440);
 
-  const mbp4 = computeSyncInvariantGridLayout({ availableWidth: 860, count: 4 });
-  assert.equal(mbp4.columns, 2);
-  assert.ok(mbp4.estimatedCardWidthPx >= 395);
+  const mbp4 = computeSyncInvariantGridLayout({ availableWidth: w1440, count: 4 });
+  assert.equal(mbp4.columns, 4);
+  assert.equal(mbp4.containerMaxWidthPx, 1392);
+  assert.ok(mbp4.estimatedCardWidthPx >= 325);
 
-  // Full HD Desktop (1920x1080 -> 1340px arena): 3 across for 3 pins, 4 across for 4 pins
-  const fhd2 = computeSyncInvariantGridLayout({ availableWidth: 1340, count: 2 });
+  // Narrow intermediate width (860px) still falls back symmetrically to 2x2 for 4 pins
+  const narrow4 = computeSyncInvariantGridLayout({ availableWidth: 860, count: 4 });
+  assert.equal(narrow4.columns, 2);
+  assert.ok(narrow4.estimatedCardWidthPx >= 395);
+
+  // Full HD Desktop (1920x1080 -> 1872px full width): 2, 3, and 4 pins all span full 1872px width
+  const w1920 = computeSyncBreakdownAvailableWidth({ viewportWidth: 1920, stackBasketsBelow: false });
+  assert.equal(w1920, 1872);
+  const fhd2 = computeSyncInvariantGridLayout({ availableWidth: w1920, count: 2 });
   assert.equal(fhd2.columns, 2);
-  assert.equal(fhd2.containerMaxWidthPx, 1180);
+  assert.equal(fhd2.containerMaxWidthPx, 1872);
+  assert.ok(fhd2.estimatedCardWidthPx >= 900);
 
-  const fhd3 = computeSyncInvariantGridLayout({ availableWidth: 1340, count: 3 });
+  const fhd3 = computeSyncInvariantGridLayout({ availableWidth: w1920, count: 3 });
   assert.equal(fhd3.columns, 3);
-  assert.equal(fhd3.containerMaxWidthPx, 1340);
-  assert.ok(fhd3.estimatedCardWidthPx >= 420);
+  assert.equal(fhd3.containerMaxWidthPx, 1872);
+  assert.ok(fhd3.estimatedCardWidthPx >= 600);
 
-  const fhd4 = computeSyncInvariantGridLayout({ availableWidth: 1340, count: 4 });
+  const fhd4 = computeSyncInvariantGridLayout({ availableWidth: w1920, count: 4 });
   assert.equal(fhd4.columns, 4);
-  assert.equal(fhd4.containerMaxWidthPx, 1340);
-  assert.ok(fhd4.estimatedCardWidthPx >= 310);
+  assert.equal(fhd4.containerMaxWidthPx, 1872);
+  assert.ok(fhd4.estimatedCardWidthPx >= 445);
 
-  // QHD (2560x1440 -> 1824px arena) & 4K (3840x2160 -> 2896px arena): 4 across, container width capped cleanly
-  const qhd4 = computeSyncInvariantGridLayout({ availableWidth: 1824, count: 4 });
+  // QHD (2560x1440 -> 2512px) uses full width; 4K (3840x2160 -> 3792px) caps gracefully
+  const w2560 = computeSyncBreakdownAvailableWidth({ viewportWidth: 2560, stackBasketsBelow: false });
+  assert.equal(w2560, 2512);
+  const qhd2 = computeSyncInvariantGridLayout({ availableWidth: w2560, count: 2 });
+  assert.equal(qhd2.containerMaxWidthPx, 2512);
+  const qhd4 = computeSyncInvariantGridLayout({ availableWidth: w2560, count: 4 });
   assert.equal(qhd4.columns, 4);
-  assert.equal(qhd4.containerMaxWidthPx, 1824);
+  assert.equal(qhd4.containerMaxWidthPx, 2512);
 
-  const uhd4 = computeSyncInvariantGridLayout({ availableWidth: 2896, count: 4 });
+  const w3840 = computeSyncBreakdownAvailableWidth({ viewportWidth: 3840, stackBasketsBelow: false });
+  const uhd2 = computeSyncInvariantGridLayout({ availableWidth: w3840, count: 2 });
+  assert.equal(uhd2.containerMaxWidthPx, 2560);
+  const uhd3 = computeSyncInvariantGridLayout({ availableWidth: w3840, count: 3 });
+  assert.equal(uhd3.containerMaxWidthPx, 2880);
+  const uhd4 = computeSyncInvariantGridLayout({ availableWidth: w3840, count: 4 });
   assert.equal(uhd4.columns, 4);
-  assert.equal(uhd4.containerMaxWidthPx, 1880);
-  assert.ok(uhd4.estimatedCardWidthPx >= 445);
+  assert.equal(uhd4.containerMaxWidthPx, 3200);
+});
+
+test('computeSyncBreakdownSidebarClearancePx guarantees zero vertical collision between full-width breakdown and desktop sidebars', () => {
+  // Already below sidebars (860 + 12 = 872 >= 822 + 16 = 838) -> 0 extra clearance
+  assert.equal(
+    computeSyncBreakdownSidebarClearancePx({
+      stackBasketsBelow: false,
+      maxSidebarBottomDocY: 822,
+      syncBarBottomDocY: 860
+    }),
+    0
+  );
+
+  // Compact 4-pin or ultrawide stage ending above sidebar bottoms (780 + 12 = 792 < 822 + 10 = 832) -> +40px clearance
+  assert.equal(
+    computeSyncBreakdownSidebarClearancePx({
+      stackBasketsBelow: false,
+      maxSidebarBottomDocY: 822,
+      syncBarBottomDocY: 780
+    }),
+    40
+  );
+
+  // Stacked mobile/zoomed baskets never need desktop sidebar clearance
+  assert.equal(
+    computeSyncBreakdownSidebarClearancePx({
+      stackBasketsBelow: true,
+      maxSidebarBottomDocY: 1200,
+      syncBarBottomDocY: 600
+    }),
+    0
+  );
 });
 
 test('isBrowserZoomAtLeast150 triggers at 150%+ browser zoom and pinch-zoom without false-triggering on 2x Retina or 4K displays', () => {
@@ -609,6 +679,154 @@ test('extra-wide 21:9, 24:10, and 32:9 viewports keep 04 Availability and Sync I
     }
   }
 });
+
+test('Compare Mode extends desktop baskets right down to 10px above the Sync Invariant bar across collapsed and expanded orbits', () => {
+  const compareViewports = [
+    [768, 1024],
+    [1024, 900],
+    [1339, 900],
+    [1440, 900],
+    [1917, 808],
+    [1920, 1080],
+    [2560, 1440]
+  ] as const;
+
+  for (const [w, h] of compareViewports) {
+    const isMdOnly = w < 1024;
+    const isCompactHeight = h <= 860;
+    const sidebarTop = isMdOnly ? 152 : 126;
+    const baseGapPx = isCompactHeight ? 10 : 12;
+    const syncBarH = 46;
+    const footerH = isCompactHeight ? 48 : 56;
+
+    // 1. Collapsed orbits (above-the-fold arena)
+    const collapsedArenaBottom = Math.round(h * 0.68);
+    const collapsedMaxH = computeCompareSidebarMaxHeightPx({
+      isMultiStage: true,
+      stackBasketsBelow: false,
+      viewportWidth: w,
+      viewportHeight: h,
+      isCompactHeight,
+      upperArenaBottomDocY: collapsedArenaBottom,
+      syncBarHeightPx: syncBarH,
+      sidebarTopDocY: sidebarTop
+    });
+    assert.ok(collapsedMaxH !== null && collapsedMaxH >= 240);
+    const collapsedBasketBottom = sidebarTop + collapsedMaxH!;
+    const collapsedClearance = computeSyncBreakdownSidebarClearancePx({
+      stackBasketsBelow: false,
+      maxSidebarBottomDocY: collapsedBasketBottom,
+      syncBarBottomDocY: collapsedArenaBottom,
+      baseGapPx,
+      minSidebarBufferPx: 10
+    });
+    const collapsedSyncTop = collapsedArenaBottom + baseGapPx + collapsedClearance;
+    assert.equal(
+      collapsedSyncTop - collapsedBasketBottom,
+      10,
+      `At ${w}x${h} (collapsed): baskets (${collapsedBasketBottom}) must extend right to 10px above Sync Invariant (${collapsedSyncTop})`
+    );
+    assert.ok(
+      collapsedSyncTop + syncBarH <= h - footerH - 8,
+      `At ${w}x${h} (collapsed): Sync Invariant bottom must stay cleanly above fixed footer`
+    );
+
+    // 2. Expanded 6-invariant orbits pushing Sync Invariant lower (e.g. $LTC vs $CU with 02 Cost Floor open)
+    const expandedArenaBottom = Math.round(h * 0.94);
+    const expandedMaxH = computeCompareSidebarMaxHeightPx({
+      isMultiStage: true,
+      stackBasketsBelow: false,
+      viewportWidth: w,
+      viewportHeight: h,
+      isCompactHeight,
+      upperArenaBottomDocY: expandedArenaBottom,
+      syncBarHeightPx: syncBarH,
+      sidebarTopDocY: sidebarTop
+    });
+    assert.ok(
+      expandedMaxH! > collapsedMaxH!,
+      `At ${w}x${h}: expanded orbits must allow baskets to grow taller (${expandedMaxH} > ${collapsedMaxH}) instead of wasting space`
+    );
+    const expandedBasketBottom = sidebarTop + expandedMaxH!;
+    const expandedSyncTop = expandedArenaBottom + baseGapPx;
+    assert.equal(
+      expandedSyncTop - expandedBasketBottom,
+      10,
+      `At ${w}x${h} (expanded): baskets (${expandedBasketBottom}) must sit tightly 10px above Sync Invariant (${expandedSyncTop})`
+    );
+  }
+});
+
+test('shouldSlideDownLandauerFooter slides down when single-bubble hover card pops up and slides back up otherwise', () => {
+  // Single-bubble hover card active on desktop -> slides down out of the way
+  assert.equal(
+    shouldSlideDownLandauerFooter({
+      stackBasketsBelow: false,
+      isLandingIdle: false,
+      isMultiStage: false,
+      isAuditing: false,
+      hasActiveHoveredInvariant: true
+    }),
+    true
+  );
+
+  // Single-bubble hover card dismissed -> slides back up
+  assert.equal(
+    shouldSlideDownLandauerFooter({
+      stackBasketsBelow: false,
+      isLandingIdle: false,
+      isMultiStage: false,
+      isAuditing: false,
+      hasActiveHoveredInvariant: false
+    }),
+    false
+  );
+
+  // Mobile / stacked baskets -> footer is relative in document flow, never slides off
+  assert.equal(
+    shouldSlideDownLandauerFooter({
+      stackBasketsBelow: true,
+      isLandingIdle: false,
+      isMultiStage: false,
+      isAuditing: false,
+      hasActiveHoveredInvariant: true
+    }),
+    false
+  );
+
+  // Multi-Pin Compare Mode, Landing Idle, or Auditing -> stays up
+  assert.equal(
+    shouldSlideDownLandauerFooter({
+      stackBasketsBelow: false,
+      isLandingIdle: false,
+      isMultiStage: true,
+      isAuditing: false,
+      hasActiveHoveredInvariant: true
+    }),
+    false
+  );
+  assert.equal(
+    shouldSlideDownLandauerFooter({
+      stackBasketsBelow: false,
+      isLandingIdle: true,
+      isMultiStage: false,
+      isAuditing: false,
+      hasActiveHoveredInvariant: true
+    }),
+    false
+  );
+  assert.equal(
+    shouldSlideDownLandauerFooter({
+      stackBasketsBelow: false,
+      isLandingIdle: false,
+      isMultiStage: false,
+      isAuditing: true,
+      hasActiveHoveredInvariant: true
+    }),
+    false
+  );
+});
+
 
 
 

@@ -313,7 +313,7 @@ export const GRADING_RUBRIC_SPEC: RubricInvariantSpec[] = [
       },
       {
         range: '0.05–0.18',
-        rule: 'Sequential-Carrier Overlays, Off-Chain Channels, AuxPoW Merged-Mined Chains & Physical Freight: Overlays subordinated to 600s sequential PoW carriers along the Carrier-Grade Curve (<=0.16 on BTC), zero-marginal-joule Auxiliary Proof-of-Work (AuxPoW) chains stamping blocks from parent-carrier templates (<=0.18, M_aux < M_carrier < 1.0), interactive off-chain payment/state channels (<=0.15–0.18), L2s throttled by secondary Proof-of-Stake attester committees, or physical armored freight logistics (0.03–0.10).'
+        rule: 'Sequential-Carrier Overlays, Off-Chain Channels, AuxPoW Merged-Mined Chains & Physical Bullion Freight: Overlays subordinated to 600s sequential PoW carriers along the Carrier-Grade Curve (<=0.16 on BTC), zero-marginal-joule Auxiliary Proof-of-Work (AuxPoW) chains stamping blocks from parent-carrier templates (<=0.18, M_aux < M_carrier < 1.0), interactive off-chain payment/state channels (<=0.15–0.18), L2s throttled by secondary Proof-of-Stake attester committees, or physical bullion & commodity freight logistics (0.03–0.10 at Present), scaled strictly by value-to-mass density ($/kg): as a metal’s unit value falls (Gold -> Silver -> Copper), transferring equivalent economic value requires moving exponentially more physical tonnage, slowing settlement from armored air-courier parcels into multi-ton convoys, depository load-out queues, and multi-week bulk ocean shipping.'
       },
       {
         range: '0.00',
@@ -914,18 +914,32 @@ function mergeTwoSnapshots(
   };
 }
 
+function isRetiredHistoricalSnapshotEpochId(epochId: unknown): boolean {
+  const cleaned = String(epochId || '')
+    .trim()
+    .toLowerCase();
+  return cleaned === 'tm-2008';
+}
+
 export function mergeHistoricalSnapshots(
   primary: HistoricalSnapshot[] | undefined,
   reference: HistoricalSnapshot[] | undefined
 ): HistoricalSnapshot[] | undefined {
-  const hasPrimary = Array.isArray(primary) && primary.length > 0;
-  const hasReference = Array.isArray(reference) && reference.length > 0;
+  const cleanPrimary = Array.isArray(primary)
+    ? primary.filter((s) => s && s.epochId && !isRetiredHistoricalSnapshotEpochId(s.epochId))
+    : undefined;
+  const cleanReference = Array.isArray(reference)
+    ? reference.filter((s) => s && s.epochId && !isRetiredHistoricalSnapshotEpochId(s.epochId))
+    : undefined;
+
+  const hasPrimary = Boolean(cleanPrimary && cleanPrimary.length > 0);
+  const hasReference = Boolean(cleanReference && cleanReference.length > 0);
   if (!hasPrimary && !hasReference) return undefined;
-  if (!hasPrimary) return reference;
-  if (!hasReference) return primary;
+  if (!hasPrimary) return cleanReference;
+  if (!hasReference) return cleanPrimary;
 
   const primaryById = new Map<string, HistoricalSnapshot>();
-  primary!.forEach((s) => {
+  cleanPrimary!.forEach((s) => {
     if (s && s.epochId) primaryById.set(s.epochId, s);
   });
 
@@ -934,7 +948,7 @@ export function mergeHistoricalSnapshots(
   let seq = 0;
 
   // Preserve reference snapshots first (updating in-place when primary overrides same epochId)
-  reference!.forEach((refSnap) => {
+  cleanReference!.forEach((refSnap) => {
     if (!refSnap || !refSnap.epochId || seenIds.has(refSnap.epochId)) return;
     seenIds.add(refSnap.epochId);
     const override = primaryById.get(refSnap.epochId);
@@ -945,7 +959,7 @@ export function mergeHistoricalSnapshots(
   });
 
   // Union any additional snapshots from primary whose epochId was not in reference
-  primary!.forEach((curSnap) => {
+  cleanPrimary!.forEach((curSnap) => {
     if (!curSnap || !curSnap.epochId || seenIds.has(curSnap.epochId)) return;
     seenIds.add(curSnap.epochId);
     combined.push({
@@ -1030,12 +1044,100 @@ export function buildHistoricalEpochGeniusEssayParagraphs(
   snapshot: HistoricalSnapshot
 ): string[] {
   const certainty = String(audit.certainty || 'HIGH CERTAINTY').toUpperCase();
+  const invBreak = ['01', '02', '03', '04', '05', '06']
+    .map((id) => {
+      const s = snapshot.invariants?.[id]?.score;
+      return `${id}: ${formatScoreTwoDecimals(typeof s === 'number' && Number.isFinite(s) ? s : 0)}`;
+    })
+    .join(', ');
   const p1 = `Evaluating ${audit.name} ($${audit.ticker}) across the ${snapshot.epochLabel} hardfork epoch (${snapshot.dateOrHeight}) against the contemporaneous Pareto frontier (${snapshot.frontierContext}): ${buildHistoricalEpochInvariantProse(audit, snapshot, '01', true)}`;
   const p2 = buildHistoricalEpochInvariantProse(audit, snapshot, '02', true);
   const p3 = buildHistoricalEpochInvariantProse(audit, snapshot, '03', true);
   const p4 = buildHistoricalEpochInvariantProse(audit, snapshot, '04', true);
   const p5 = `${buildHistoricalEpochInvariantProse(audit, snapshot, '05', true)} ${buildHistoricalEpochInvariantProse(audit, snapshot, '06', true)}`;
-  const p6 = `Evaluating these historical epoch telemetry records through the GRADE evidence certainty framework yields a ${certainty} rating: ${snapshot.verdictSummary} Across ${snapshot.epochLabel} (${snapshot.dateOrHeight}), ${audit.name} records a deterministic composite of ${formatScoreTwoDecimals(snapshot.totalScore)} out of 6.00 for a terminal compliance grade of ${snapshot.terminalGrade}.`;
+  const syncedSummary = synchronizeConclusionProseWithBubble(snapshot.verdictSummary || '', {
+    ticker: audit.ticker,
+    name: audit.name,
+    certainty,
+    totalScore: snapshot.totalScore,
+    grade: snapshot.terminalGrade,
+    scores: ['01', '02', '03', '04', '05', '06'].map((id) =>
+      typeof snapshot.invariants?.[id]?.score === 'number' ? Number(snapshot.invariants[id].score) : 0
+    ),
+    ensureTerminalBreakdown: false
+  });
+  const p6 = `Evaluating these historical epoch telemetry records through the GRADE evidence certainty framework yields a ${certainty} rating: ${syncedSummary} Across ${snapshot.epochLabel} (${snapshot.dateOrHeight}), ${audit.name} ($${audit.ticker}) scores ${formatScoreTwoDecimals(snapshot.totalScore)} out of 6.00 across the six thermodynamic invariants (${invBreak}), earning a terminal compliance grade of ${snapshot.terminalGrade}.`;
+  return [p1, p2, p3, p4, p5, p6];
+}
+
+export function buildHistoricalEpochNormieEssayParagraphs(
+  audit: { ticker: string; name: string; certainty?: string },
+  snapshot: HistoricalSnapshot
+): string[] {
+  const certaintyTitle = formatCertaintyTitleCase(audit.certainty);
+  const costFloor = Number(snapshot.invariants?.['02']?.score ?? 0);
+  const scores = ['01', '02', '03', '04', '05', '06'].map((id) => {
+    const raw = snapshot.invariants?.[id]?.score;
+    return typeof raw === 'number' && Number.isFinite(raw) ? Number(raw) : 0;
+  });
+  const [s1, s2, s3, s4, s5, s6] = scores.map((v) => formatScoreTwoDecimals(v));
+
+  const p1Body = stripInlineScoreParentheticals(
+    buildHistoricalEpochInvariantProse(audit, snapshot, '01', false)
+  );
+  const p2Body = stripInlineScoreParentheticals(
+    buildHistoricalEpochInvariantProse(audit, snapshot, '02', false)
+  );
+  const p3Body = stripInlineScoreParentheticals(
+    buildHistoricalEpochInvariantProse(audit, snapshot, '03', false)
+  );
+  const p4Body = stripInlineScoreParentheticals(
+    buildHistoricalEpochInvariantProse(audit, snapshot, '04', false)
+  );
+  const p5Body = stripNonKasContrastTail(
+    stripInlineScoreParentheticals(buildHistoricalEpochInvariantProse(audit, snapshot, '05', false)),
+    audit.ticker
+  );
+  const p6Body = stripNonKasContrastTail(
+    stripInlineScoreParentheticals(buildHistoricalEpochInvariantProse(audit, snapshot, '06', false)),
+    audit.ticker
+  );
+
+  const p1 = /^Evaluating\b/i.test(p1Body)
+    ? p1Body
+    : `Evaluating ${audit.name} (${audit.ticker}) across ${snapshot.epochLabel} (${snapshot.dateOrHeight}) against the six physical invariants of a sovereign ledger reveals its historical consensus boundary. At the foundational layer of Existential Sovereignty and Entity Decoupling, ${lowercaseLeadIfSafe(p1Body)}`;
+  const p2 = /^(At the second physical invariant|This\b)/i.test(p2Body)
+    ? p2Body
+    : costFloor <= 0
+    ? `This historical epoch operates in violation of the Thermodynamic Cost Floor (E > 0). ${p2Body}`
+    : `This consensus architecture is anchored directly to the Thermodynamic Cost Floor (E > 0). ${p2Body}`;
+  const p3 = /^(On|Examining|Because\b)/i.test(p3Body)
+    ? p3Body
+    : costFloor <= 0
+    ? `Because this epoch is unanchored from ongoing physical energy expenditure, it fails Historical Immutability and the Physical Arrow of Time. ${p3Body}`
+    : `Because this epoch anchors blocks to physical work under Landauer’s Principle (ΔQ ≥ kB·T·ln2), it preserves Historical Immutability and the Physical Arrow of Time. ${p3Body}`;
+  const p4 = /^Under (the stress of )?a wartime/i.test(p4Body)
+    ? p4Body
+    : `Under the stress of a wartime network partition, ${audit.name}’s Dynamic Availability reflects its ${snapshot.epochLabel} consensus mechanics. ${p4Body}`;
+  const p5PartA = /^Examining [^.]*State Machine Topology/i.test(p5Body)
+    ? p5Body
+    : `Examining ${audit.name}’s State Machine Topology during ${snapshot.epochLabel} exposes its execution structure. ${p5Body}`;
+  const p5PartB = /^(Evaluating|On|Examining) [^.]*Thermodynamic Velocity/i.test(p6Body)
+    ? p6Body
+    : `Evaluating ${audit.name}’s Thermodynamic Velocity (M = 1.0) during ${snapshot.epochLabel}, ${lowercaseLeadIfSafe(p6Body)}`;
+  const p5 = `${p5PartA} ${p5PartB}`.replace(/\s+/g, ' ').trim();
+
+  const rawSummary = snapshot.normieVerdictSummary || snapshot.verdictSummary || '';
+  const takeaway = extractConciseNormieVerdictTakeaway(rawSummary, {
+    name: audit.name,
+    ticker: audit.ticker,
+    grade: snapshot.terminalGrade,
+    totalScore: snapshot.totalScore,
+    scores
+  });
+  const p6 = `Evaluating these findings through the GRADE evidence certainty framework across ${snapshot.epochLabel} (${snapshot.dateOrHeight}) yields a ${certaintyTitle} rating across verified protocol and ledger records. Across the six thermodynamic invariants, ${audit.name} scores ${s1} on Existential Sovereignty, ${s2} on Thermodynamic Cost Floor, ${s3} on Historical Immutability, ${s4} on Dynamic Availability, ${s5} on State Machine Topology, and ${s6} on Thermodynamic Velocity, yielding a total score of ${formatScoreTwoDecimals(snapshot.totalScore)} out of 6.00 and a terminal compliance grade of ${snapshot.terminalGrade}. ${takeaway}`
+    .replace(/\s+/g, ' ')
+    .trim();
   return [p1, p2, p3, p4, p5, p6];
 }
 
@@ -1511,11 +1613,188 @@ export function sanitizeInvLogsMap(raw: unknown): Record<string, InvariantLogEnt
   return result;
 }
 
+const INVARIANT_PROSE_NAME_PATTERNS: readonly RegExp[] = [
+  /(?:Existential\s+)?Sovereignty(?:\s*(?:&|and)\s*Entity\s*Decoupling)?/i,
+  /(?:Thermodynamic\s+)?Cost\s+Floor/i,
+  /(?:Historical\s+)?Immutability(?:\s*(?:&|and)\s*(?:the\s+)?(?:Physical\s+)?Arrow\s+of\s+Time)?/i,
+  /(?:Dynamic\s+)?Availability/i,
+  /State(?:\s+Machine)?\s+Topology/i,
+  /(?:Thermodynamic\s+)?Velocity/i
+];
+
+export function extractTerminalGradeFromProse(text: string): string | null {
+  const clean = String(text || '').trim();
+  if (!clean) return null;
+  const terminalGradeRegex =
+    /(?:\b(?:(?:terminal\s+)?(?:compliance\s+)?grade\s*(?:of|:|is|=|at)|(?:terminal|compliance|compromised-sovereignty)\s+grade)|(?:—|–|-|\()\s*Grade)\s*([ABCDF][+-]?)(?=[\s.,;)'"—-]|$)/gi;
+  const matches = [...clean.matchAll(terminalGradeRegex)];
+  if (matches.length > 0) {
+    return matches[matches.length - 1][1].toUpperCase();
+  }
+  const slashGradeRegex = /\b6(?:\.00?)?\s*\/\s*([ABCDF][+-]?)(?=\s+standard\b|[\s.,;)'"]|$)/gi;
+  const slashMatches = [...clean.matchAll(slashGradeRegex)];
+  if (slashMatches.length > 0) {
+    return slashMatches[slashMatches.length - 1][1].toUpperCase();
+  }
+  return null;
+}
+
+export function synchronizeConclusionProseWithBubble(
+  rawConclusion: string,
+  meta: {
+    ticker: string;
+    name: string;
+    certainty?: string;
+    totalScore: number;
+    grade: string;
+    scores: number[];
+    ensureTerminalBreakdown?: boolean;
+  }
+): string {
+  const targetGrade = String(meta.grade || 'F').trim().toUpperCase() || 'F';
+  const targetTotalFixed2 = (Number(meta.totalScore) || 0).toFixed(2);
+  const fixedScores = Array.from({ length: 6 }, (_, idx) =>
+    (Number(meta.scores?.[idx]) || 0).toFixed(2)
+  );
+  const ensureBreakdown = meta.ensureTerminalBreakdown !== false;
+
+  let text = String(rawConclusion || '')
+    .replace(/\s*\(Recalibrated total:\s*\d+(?:\.\d+)?\s*\/\s*6\.00?\s*—\s*Grade\s*[ABCDF][+-]?\.?\)\s*/gi, ' ')
+    .trim();
+
+  if (!text) {
+    if (!ensureBreakdown) return '';
+    const certainty = String(meta.certainty || 'HIGH CERTAINTY').toUpperCase();
+    return `Evaluating ${meta.name || meta.ticker} ($${meta.ticker}) through the GRADE evidence certainty framework yields a ${certainty} rating across all six physical invariants (${fixedScores
+      .map((s, idx) => `0${idx + 1}: ${s}`)
+      .join(', ')}), resulting in a total score of ${targetTotalFixed2} out of 6.00 and a terminal compliance grade of ${targetGrade}.`;
+  }
+
+  // 1. Synchronize per-invariant scores across numeric and prose patterns
+  fixedScores.forEach((sFixed, idx) => {
+    const n = idx + 1;
+    const id2 = `0${n}`;
+    const nameSrc = INVARIANT_PROSE_NAME_PATTERNS[idx].source;
+
+    // `01: 0.90` or `Invariant 01: 0.90` or `Invariant 01 Sovereignty to 0.00`
+    text = text.replace(
+      new RegExp(`\\b(${id2}:\\s*)\\d+(?:\\.\\d+)?\\b`, 'g'),
+      `$1${sFixed}`
+    );
+    text = text.replace(
+      new RegExp(
+        `\\b(Invariant\\s*0?${n}(?:\\s+${nameSrc})?\\s*(?::|=|\\bscores\\b|\\bat\\b|\\bto\\b)\\s*)\\d+\\.\\d+\\b`,
+        'gi'
+      ),
+      `$1${sFixed}`
+    );
+    // `01 Sovereignty = 0.90` or `(01) Sovereignty = 0.85`
+    text = text.replace(
+      new RegExp(`(\\(?0?${n}\\)?\\s+${nameSrc}\\s*=\\s*)\\d+\\.\\d+\\b`, 'gi'),
+      `$1${sFixed}`
+    );
+    // `Existential Sovereignty (01) to 0.00` / `Dynamic Availability (04) scores 0.55`
+    text = text.replace(
+      new RegExp(
+        `(\\b${nameSrc}(?:\\s*\\(0?${n}\\))?\\s+(?:scores|earns|drops\\s+to|falls\\s+to|collapses\\s+to|to|at|=)\\s+)\\d+\\.\\d+\\b`,
+        'gi'
+      ),
+      `$1${sFixed}`
+    );
+    // `0.90 for Existential Sovereignty` / `0.35 in Availability` / `0.00 on Sovereignty (01)`
+    text = text.replace(
+      new RegExp(
+        `\\b\\d+\\.\\d+(\\s+(?:on|in|for)\\s+${nameSrc}(?:\\s*\\(0?${n}\\))?)(?=\\b|\\)|[.,;])`,
+        'gi'
+      ),
+      `${sFixed}$1`
+    );
+  });
+
+  // 2. Synchronize total score out of 6 / 6.0 / 6.00 (and any adjacent percentage like "(41.7%)")
+  // Never match unspaced integer ratios like "598/625" or block-reward fractions like "50/6.25".
+  const targetPct = (((Number(meta.totalScore) || 0) / 6) * 100).toFixed(1);
+  text = text.replace(
+    /\b\d+(?:\.\d+)?(\s*(?:out\s+of\s+6(?:\.00?)?|\/\s*6\.00?|\s+\/\s*6))\b(?!\.\d)(\s*\(\d+(?:\.\d+)?%\))?/gi,
+    (_full, suffix: string, pctGroup?: string) => {
+      const normalizedSuffix = /6\.00/.test(suffix)
+        ? suffix
+        : suffix.replace(/6(?:\.0)?$/, '6.00');
+      const normalizedPct = pctGroup ? ` (${targetPct}%)` : '';
+      return `${targetTotalFixed2}${normalizedSuffix}${normalizedPct}`;
+    }
+  );
+
+  // 3. Synchronize terminal letter grade expressions (without touching hyphenated "Grade-F carrier")
+  text = text.replace(
+    /\b(cap(?:ping|s|ped)?\s+(?:[A-Za-z0-9$'’-]+\s+){0,3}?(?:terminal\s+)?(?:compliance\s+)?grade\s+(?:at|of)\s*)([ABCDF][+-]?)(?=[\s.,;)'"—-]|$)/gi,
+    (_m, prefix: string, oldG: string) => {
+      if (String(oldG || '').toUpperCase() === targetGrade) {
+        return `${prefix}${targetGrade}`;
+      }
+      return `resulting in a terminal compliance grade of ${targetGrade}`;
+    }
+  );
+  text = text.replace(
+    /\b((?:terminal\s+)?(?:compliance\s+)?grade\s*(?:of|:|is|=)\s*)[ABCDF][+-]?(?=[\s.,;)'"—-]|$)/gi,
+    `$1${targetGrade}`
+  );
+  text = text.replace(
+    /\b((?:terminal|compliance|compromised-sovereignty)\s+grade\s+)[ABCDF][+-]?(?=[\s.,;)'"—-]|$)/gi,
+    `$1${targetGrade}`
+  );
+  text = text.replace(
+    /((?:—|–|-|\()\s*Grade\s+)[ABCDF][+-]?(?=[.,;)'"]|\s+(?!carrier\b|L1\b|zero-joule\b|PoS\b)|$)/g,
+    `$1${targetGrade}`
+  );
+
+  // 4. Guarantee an explicit, matching terminal compliance grade and total score at the bottom
+  if (ensureBreakdown) {
+    const extractedGrade = extractTerminalGradeFromProse(text);
+    const hasOutOfSix = /\b\d+\.\d+\s*(?:out\s+of|\/)\s*6\.00\b/i.test(text);
+    if (extractedGrade !== targetGrade || !hasOutOfSix) {
+      const sep = /[.!?]$/.test(text) ? ' ' : '. ';
+      const tkClean = String(meta.ticker || 'ASSET').toUpperCase();
+      const label = meta.name ? `${meta.name} ($${tkClean})` : `$${tkClean}`;
+      text = `${text}${sep}${label} scores ${targetTotalFixed2} out of 6.00 across the six physical invariants (${fixedScores
+        .map((s, idx) => `0${idx + 1}: ${s}`)
+        .join(', ')}), resulting in a terminal compliance grade of ${targetGrade}.`;
+    }
+  }
+
+  return text.replace(/\s{2,}/g, ' ').trim();
+}
+
+function synchronizeInvariantParagraphScore(text: string | undefined, score: number): string | undefined {
+  if (!text) return text;
+  const fixed2 = (Number(score) || 0).toFixed(2);
+  return text.replace(/\b\d+\.\d+(\s*\/\s*1\.00?)\b/g, `${fixed2} / 1.00`);
+}
+
+function synchronizeCombinedParagraphFiveScores(
+  para5: string,
+  score5: number,
+  score6: number
+): string {
+  const s5 = (Number(score5) || 0).toFixed(2);
+  const s6 = (Number(score6) || 0).toFixed(2);
+  let out = String(para5 || '');
+  out = out.replace(
+    /(State(?:\s+Machine)?\s+Topology\s*\(\s*)\d+\.\d+(\s*\/\s*1\.00?)/gi,
+    `$1${s5} / 1.00`
+  );
+  out = out.replace(
+    /(Thermodynamic\s+Velocity\s*\((?:M\s*=\s*1\.0,\s*scored\s*)?)\d+\.\d+(\s*\/\s*1\.00?)/gi,
+    `$1${s6} / 1.00`
+  );
+  return out;
+}
+
 function reconcileClampedAuditProse(
   invs: InvariantData[],
-  originalScores: number[],
+  _originalScores: number[],
   rawConclusion: string,
-  originalTotal: number,
+  _originalTotal: number,
   newTotal: number,
   newGrade: string,
   meta: {
@@ -1528,82 +1807,72 @@ function reconcileClampedAuditProse(
     existingGeniusParagraphs?: string[];
   }
 ): { invariants: InvariantData[]; conclusion: string; geniusParagraphs?: string[] } {
-  const updatedInvs = invs.map((inv, idx) => {
-    const oldS = originalScores[idx];
+  const updatedInvs = invs.map((inv) => {
     const newS = Number(inv.score) || 0;
-    if (!Number.isFinite(oldS) || Math.abs(oldS - newS) < 0.005) {
-      return inv;
-    }
-    const oldFixed2 = oldS.toFixed(2);
-    const oldTrimmed = String(Number(oldFixed2));
-    const newFixed2 = newS.toFixed(2);
-    const scoreSlashRegex = new RegExp(
-      `(?:${oldFixed2.replace('.', '\\.')}|${oldTrimmed.replace('.', '\\.')})\\s*/\\s*1\\.00?`,
-      'g'
-    );
-    const patchText = (txt: string | undefined): string | undefined => {
-      if (!txt) return txt;
-      return txt.replace(scoreSlashRegex, `${newFixed2} / 1.00`);
-    };
     return {
       ...inv,
-      paragraph: patchText(inv.paragraph) || inv.paragraph,
-      geniusParagraph: patchText(inv.geniusParagraph) || inv.geniusParagraph
+      paragraph: synchronizeInvariantParagraphScore(inv.paragraph, newS) || inv.paragraph,
+      geniusParagraph:
+        synchronizeInvariantParagraphScore(inv.geniusParagraph, newS) || inv.geniusParagraph
     };
   });
 
-  let patchedConclusion = String(rawConclusion || '');
-  if (patchedConclusion) {
-    updatedInvs.forEach((inv, idx) => {
-      const idStr = `0${idx + 1}`;
-      const newFixed2 = (Number(inv.score) || 0).toFixed(2);
-      patchedConclusion = patchedConclusion.replace(
-        new RegExp(`\\b${idStr}:\\s*\\d+\\.\\d+\\b`, 'g'),
-        `${idStr}: ${newFixed2}`
-      );
-    });
-    if (Number.isFinite(originalTotal) && Math.abs(originalTotal - newTotal) >= 0.005) {
-      const oldTot2 = originalTotal.toFixed(2);
-      const oldTotTrim = String(Number(oldTot2));
-      const newTot2 = formatScore(newTotal);
-      patchedConclusion = patchedConclusion
-        .replace(
-          new RegExp(
-            `(?:${oldTot2.replace('.', '\\.')}|${oldTotTrim.replace('.', '\\.')})\\s*(out of|\\/)\\s*6\\.00?`,
-            'gi'
-          ),
-          `${newTot2} $1 6.00`
-        )
-        .replace(
-          /\b(grade of|Grade)\s+[ABCDF][+-]?(?=[\s.,;)']|$)/g,
-          `$1 ${newGrade}`
-        );
-    }
-  }
+  const currentScores = updatedInvs.map((inv) => Number(inv.score) || 0);
+  const patchedConclusion = synchronizeConclusionProseWithBubble(rawConclusion, {
+    ticker: meta.ticker,
+    name: meta.name,
+    certainty: meta.certainty,
+    totalScore: newTotal,
+    grade: newGrade,
+    scores: currentScores
+  });
 
   const numericYear =
     meta.timelineYear && /^\d{4}$/.test(meta.timelineYear)
       ? Number(meta.timelineYear)
       : undefined;
-  const rebuiltGenius =
-    Array.isArray(meta.existingGeniusParagraphs) && meta.existingGeniusParagraphs.length > 0
-      ? buildCanonicalGeniusParagraphs(
-          {
-            ticker: meta.ticker,
-            name: meta.name,
-            architecture: meta.architecture,
-            certainty: meta.certainty,
-            totalScore: newTotal,
-            grade: newGrade,
-            conclusion: patchedConclusion,
-            invariants: updatedInvs
-          },
-          {
-            preserveSecretGeniusProse: meta.usesSecretTemplate === true,
-            maxYear: numericYear
-          }
-        )
-      : undefined;
+
+  let rebuiltGenius: string[] | undefined;
+  if (Array.isArray(meta.existingGeniusParagraphs) && meta.existingGeniusParagraphs.length === 6) {
+    const hasRichInvGenius = updatedInvs.every(
+      (inv) => typeof inv.geniusParagraph === 'string' && inv.geniusParagraph.trim().length >= 80
+    );
+    if (hasRichInvGenius) {
+      rebuiltGenius = buildCanonicalGeniusParagraphs(
+        {
+          ticker: meta.ticker,
+          name: meta.name,
+          architecture: meta.architecture,
+          certainty: meta.certainty,
+          totalScore: newTotal,
+          grade: newGrade,
+          conclusion: patchedConclusion,
+          invariants: updatedInvs
+        },
+        {
+          preserveSecretGeniusProse: meta.usesSecretTemplate === true,
+          maxYear: numericYear
+        }
+      );
+    } else {
+      rebuiltGenius = meta.existingGeniusParagraphs.map((para, idx) => {
+        if (idx >= 0 && idx <= 3) {
+          return synchronizeInvariantParagraphScore(para, currentScores[idx]) || para;
+        }
+        if (idx === 4) {
+          return synchronizeCombinedParagraphFiveScores(para, currentScores[4], currentScores[5]);
+        }
+        return synchronizeConclusionProseWithBubble(para, {
+          ticker: meta.ticker,
+          name: meta.name,
+          certainty: meta.certainty,
+          totalScore: newTotal,
+          grade: newGrade,
+          scores: currentScores
+        });
+      });
+    }
+  }
 
   return {
     invariants: updatedInvs,
@@ -1654,6 +1923,58 @@ export function enforceEnergyArbitrageLawOnAudit(rawAuditObj: AuditData): AuditD
   let sovScore = Number(invs[0]?.score ?? 1);
   const costScore = Number(invs[1]?.score ?? 0);
 
+  // 2009 Satoshi Cash Genesis Frontier Law:
+  // On January 3, 2009 (Genesis Block 0), Bitcoin birthed irreversible SHA-256d Proof-of-Work (E > 0)
+  // with zero premine, zero VC coins, zero dev tax, zero mining pools, zero Spot ETFs, and zero faster
+  // PoW/BlockDAG protocols in existence—defining the 6.00 / 6.00 (Grade A+) Dynamic Pareto Frontier.
+  const isBtc2009GenesisFrontier =
+    effectiveTk === 'BTC' &&
+    !auditObj.whitepaperSource &&
+    !/_WP\d*$/.test(String(auditObj.ticker || '').toUpperCase()) &&
+    (auditObj.auditedAtTimelineYear === '2009' || auditObj.auditedAtTimelineYear === '2008');
+  if (isBtc2009GenesisFrontier) {
+    const frontierInvs = invs.map((inv) => ({
+      ...inv,
+      score: 1.0,
+      status: 'ACTIVE' as const
+    }));
+    const reconciledFrontier = reconcileClampedAuditProse(
+      frontierInvs,
+      originalScores,
+      auditObj.conclusion,
+      originalTotal,
+      6.0,
+      'A+',
+      {
+        ticker: 'BTC',
+        name: auditObj.name || 'Bitcoin',
+        architecture:
+          auditObj.architecture && !/ZERO[-_\s]?JOULE|PRE-GENESIS/i.test(auditObj.architecture)
+            ? auditObj.architecture
+            : 'Satoshi SHA-256d Proof-of-Work Cash Genesis (Jan 3, 2009 Block 0 • Sole Digital E > 0)',
+        certainty: auditObj.certainty,
+        usesSecretTemplate: auditObj.usesSecretTemplate,
+        timelineYear: '2009',
+        existingGeniusParagraphs: auditObj.geniusParagraphs
+      }
+    );
+    return {
+      ...auditObj,
+      ticker: 'BTC',
+      auditedAtTimelineYear: '2009',
+      consensusFamily: 'LINEAR_POW',
+      isUpperLayerOverlayOrChannel: false,
+      ...(mergedAliases.length > 0 ? { queryAliases: mergedAliases } : {}),
+      invariants: reconciledFrontier.invariants,
+      conclusion: reconciledFrontier.conclusion,
+      ...(reconciledFrontier.geniusParagraphs
+        ? { geniusParagraphs: reconciledFrontier.geniusParagraphs }
+        : {}),
+      totalScore: 6.0,
+      grade: 'A+'
+    };
+  }
+
   const isHistoricalSpecieEra =
     isFiatCurrency &&
     costScore > 0 &&
@@ -1678,7 +1999,9 @@ export function enforceEnergyArbitrageLawOnAudit(rawAuditObj: AuditData): AuditD
       auditObj.auditedAtTimelineYear
     );
   const archAndText = `${auditObj.name || ''} ${auditObj.architecture || ''} ${extraTelemetryContext}`.toUpperCase();
-  const isPrimaryCarrier = PRIMARY_POW_CARRIER_TICKER_SET.has(effectiveTk);
+  const isPrimaryCarrier =
+    PRIMARY_POW_CARRIER_TICKER_SET.has(effectiveTk) ||
+    ZERO_JOULE_CARRIER_TICKER_SET.has(effectiveTk);
   const isOverlay =
     !isPhysicalMetal &&
     !isPrimaryCarrier &&
@@ -1705,18 +2028,42 @@ export function enforceEnergyArbitrageLawOnAudit(rawAuditObj: AuditData): AuditD
   );
 
   if (costScore <= 0 || (isFiatCurrency && !isHistoricalSpecieEra) || isZeroJouleCarrierOverlay) {
+    const zeroedInvs = invs.map((i) => ({ ...i, score: 0 }));
+    const reconciledZero = reconcileClampedAuditProse(
+      zeroedInvs,
+      originalScores,
+      auditObj.conclusion,
+      originalTotal,
+      0,
+      'F',
+      {
+        ticker: effectiveTk || auditObj.ticker,
+        name: auditObj.name,
+        architecture: auditObj.architecture,
+        certainty: auditObj.certainty,
+        usesSecretTemplate: auditObj.usesSecretTemplate,
+        timelineYear: auditObj.auditedAtTimelineYear,
+        existingGeniusParagraphs: auditObj.geniusParagraphs
+      }
+    );
     return {
       ...auditObj,
       ticker: effectiveTk || auditObj.ticker,
       ...(mergedAliases.length > 0 ? { queryAliases: mergedAliases } : {}),
       ...(isPhysicalMetal
         ? { consensusFamily: 'PHYSICAL_COMMODITY' as const, isUpperLayerOverlayOrChannel: false }
+        : isPrimaryCarrier
+        ? { isUpperLayerOverlayOrChannel: false }
         : isFiatCurrency || isZeroJouleCarrierOverlay
         ? { consensusFamily: 'ZERO_JOULE_BFT' as const, isUpperLayerOverlayOrChannel: true }
         : isAuxPowOverlay
         ? { consensusFamily: 'ZERO_JOULE_BFT' as const, isUpperLayerOverlayOrChannel: true }
         : {}),
-      invariants: invs.map((i) => ({ ...i, score: 0 })),
+      invariants: reconciledZero.invariants,
+      conclusion: reconciledZero.conclusion,
+      ...(reconciledZero.geniusParagraphs
+        ? { geniusParagraphs: reconciledZero.geniusParagraphs }
+        : {}),
       totalScore: 0,
       grade: 'F'
     };
@@ -1866,32 +2213,26 @@ export function enforceEnergyArbitrageLawOnAudit(rawAuditObj: AuditData): AuditD
     sovScore
   );
 
-  const anyScoreClamped = invs.some(
-    (inv, idx) => Math.abs((Number(inv.score) || 0) - originalScores[idx]) >= 0.005
+  // Always synchronize embedded invariant scores, total score, and terminal compliance grade
+  // in conclusion & geniusParagraphs against the deterministic harmonic bubble grade/score,
+  // even when scores were already clamped during initial payload normalization.
+  const reconciled = reconcileClampedAuditProse(
+    invs,
+    originalScores,
+    auditObj.conclusion,
+    originalTotal,
+    exactTotal,
+    recalibratedGrade,
+    {
+      ticker: effectiveTk || auditObj.ticker,
+      name: auditObj.name,
+      architecture: auditObj.architecture,
+      certainty: auditObj.certainty,
+      usesSecretTemplate: auditObj.usesSecretTemplate,
+      timelineYear: auditObj.auditedAtTimelineYear,
+      existingGeniusParagraphs: auditObj.geniusParagraphs
+    }
   );
-  const reconciled = anyScoreClamped
-    ? reconcileClampedAuditProse(
-        invs,
-        originalScores,
-        auditObj.conclusion,
-        originalTotal,
-        exactTotal,
-        recalibratedGrade,
-        {
-          ticker: effectiveTk || auditObj.ticker,
-          name: auditObj.name,
-          architecture: auditObj.architecture,
-          certainty: auditObj.certainty,
-          usesSecretTemplate: auditObj.usesSecretTemplate,
-          timelineYear: auditObj.auditedAtTimelineYear,
-          existingGeniusParagraphs: auditObj.geniusParagraphs
-        }
-      )
-    : {
-        invariants: invs,
-        conclusion: auditObj.conclusion,
-        ...(auditObj.geniusParagraphs ? { geniusParagraphs: auditObj.geniusParagraphs } : {})
-      };
 
   return {
     ...auditObj,
@@ -2709,7 +3050,9 @@ export const PRIMARY_POW_CARRIER_TICKER_SET = new Set<string>([
   'FLUX',
   'CFX',
   'QUAI',
-  'AR'
+  'AR',
+  'QRL',
+  'QTC'
 ]);
 
 export const KNOWN_AUXPOW_AUXILIARY_TICKERS = new Set<string>([
@@ -3088,19 +3431,19 @@ export function resolveParentCarrierProfile(
   if (tk === 'KAS') {
     if (numericYear !== undefined && numericYear <= 2024 && numericYear >= 2022) {
       const scores2024: [number, number, number, number, number, number] = [
-        1.0, 1.0, 1.0, 1.0, 0.9, 0.85
+        1.0, 1.0, 1.0, 1.0, 0.7, 1.0
       ];
       return {
         ticker: 'KAS',
-        grade: 'A+',
-        totalScore: 5.75,
+        grade: 'A',
+        totalScore: 5.7,
         consensusFamily: 'BLOCKDAG_POW',
         scores: scores2024
       };
     }
     if (numericYear !== undefined && numericYear <= 2021) {
       const scores2021: [number, number, number, number, number, number] = [
-        1.0, 0.95, 0.95, 0.95, 0.75, 0.65
+        1.0, 0.95, 0.95, 0.95, 0.7, 0.7
       ];
       return {
         ticker: 'KAS',
@@ -3111,6 +3454,112 @@ export function resolveParentCarrierProfile(
       };
     }
     return CANONICAL_CARRIER_REFERENCE_PROFILES.KAS;
+  }
+
+  if (tk === 'BTC' && numericYear !== undefined) {
+    if (numericYear <= 2010) {
+      return {
+        ticker: 'BTC',
+        grade: 'A+',
+        totalScore: 6.0,
+        consensusFamily: 'LINEAR_POW',
+        scores: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+      };
+    }
+    if (numericYear <= 2016) {
+      return {
+        ticker: 'BTC',
+        grade: 'A-',
+        totalScore: 5.25,
+        consensusFamily: 'LINEAR_POW',
+        scores: [0.95, 1.0, 1.0, 0.75, 0.9, 0.65]
+      };
+    }
+    if (numericYear <= 2020) {
+      return {
+        ticker: 'BTC',
+        grade: 'A-',
+        totalScore: 5.0,
+        consensusFamily: 'LINEAR_POW',
+        scores: [0.95, 1.0, 1.0, 0.7, 0.75, 0.6]
+      };
+    }
+    if (numericYear <= 2024) {
+      return {
+        ticker: 'BTC',
+        grade: 'B+',
+        totalScore: 4.55,
+        consensusFamily: 'LINEAR_POW',
+        scores: [0.95, 1.0, 1.0, 0.65, 0.65, 0.3]
+      };
+    }
+  }
+
+  if (tk === 'LTC' && numericYear !== undefined) {
+    if (numericYear <= 2016) {
+      return {
+        ticker: 'LTC',
+        grade: 'A-',
+        totalScore: 4.95,
+        consensusFamily: 'LINEAR_POW',
+        scores: [0.9, 0.95, 0.95, 0.55, 0.85, 0.75]
+      };
+    }
+    if (numericYear <= 2020) {
+      return {
+        ticker: 'LTC',
+        grade: 'B+',
+        totalScore: 4.7,
+        consensusFamily: 'LINEAR_POW',
+        scores: [0.9, 0.9, 0.95, 0.5, 0.75, 0.7]
+      };
+    }
+    if (numericYear <= 2024) {
+      return {
+        ticker: 'LTC',
+        grade: 'B',
+        totalScore: 4.3,
+        consensusFamily: 'LINEAR_POW',
+        scores: [0.9, 0.9, 0.85, 0.6, 0.7, 0.35]
+      };
+    }
+  }
+
+  if (tk === 'ETH' && numericYear !== undefined && numericYear <= 2021) {
+    if (numericYear <= 2015) {
+      return {
+        ticker: 'ETH',
+        grade: 'D+',
+        totalScore: 2.3,
+        consensusFamily: 'ENERGY_ARBITRAGED_POW',
+        scores: [0.0, 0.3, 0.75, 0.65, 0.25, 0.35]
+      };
+    }
+    if (numericYear <= 2016) {
+      return {
+        ticker: 'ETH',
+        grade: 'D',
+        totalScore: 1.95,
+        consensusFamily: 'ENERGY_ARBITRAGED_POW',
+        scores: [0.0, 0.3, 0.4, 0.65, 0.25, 0.35]
+      };
+    }
+    if (numericYear <= 2020) {
+      return {
+        ticker: 'ETH',
+        grade: 'D',
+        totalScore: 1.8,
+        consensusFamily: 'ENERGY_ARBITRAGED_POW',
+        scores: [0.0, 0.3, 0.35, 0.65, 0.15, 0.35]
+      };
+    }
+    return {
+      ticker: 'ETH',
+      grade: 'D-',
+      totalScore: 1.6,
+      consensusFamily: 'ENERGY_ARBITRAGED_POW',
+      scores: [0.0, 0.3, 0.3, 0.65, 0.1, 0.25]
+    };
   }
 
   if (tk && CANONICAL_CARRIER_REFERENCE_PROFILES[tk]) {
@@ -3311,6 +3760,13 @@ export function isOverlayArchitectureText(
   ticker?: string,
   timelineYear?: string
 ): boolean {
+  const normTk = ticker ? resolveCanonicalAssetTicker(ticker) : '';
+  if (
+    normTk &&
+    (PRIMARY_POW_CARRIER_TICKER_SET.has(normTk) || ZERO_JOULE_CARRIER_TICKER_SET.has(normTk))
+  ) {
+    return false;
+  }
   if (isPhysicalMetalAuditPayload(name, architecture, ticker, undefined, extraQuery)) {
     return false;
   }
@@ -3346,17 +3802,30 @@ export function normalizeAuditPayload(
     isHistoricalAudit && /^\d{4}$/.test(String(options.timelineYear))
       ? Number(options.timelineYear)
       : undefined;
+  const earlyCandidateTk = resolveCanonicalAssetTicker(
+    String(existingBaseline?.ticker || parsed.ticker || rawQuery || '')
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, '')
+  );
+  const isBtc2009GenesisFrontier =
+    earlyCandidateTk === 'BTC' &&
+    !options.whitepaperSource &&
+    !existingBaseline?.whitepaperSource &&
+    (options.timelineYear === '2009' || options.timelineYear === '2008');
   const invariantsInput = Array.isArray(parsed.invariants) ? parsed.invariants : [];
   const rawCostFloor = Math.max(0, Math.min(1, Number(invariantsInput[1]?.score) || 0));
   const forceZeroJoule =
-    rawCostFloor <= 0 ||
-    (parsed.consensusFamily === 'ZERO_JOULE_BFT' && rawCostFloor < 0.1);
+    !isBtc2009GenesisFrontier &&
+    (rawCostFloor <= 0 ||
+      (parsed.consensusFamily === 'ZERO_JOULE_BFT' && rawCostFloor < 0.1));
 
   const cleanInvariants: InvariantData[] = [0, 1, 2, 3, 4, 5].map((idx) => {
     const inv = invariantsInput[idx] || {};
     // Never fall back to Present-era baseline prose/receipts when normalizing a historical epoch pull
     const baselineInv = isHistoricalAudit ? undefined : existingBaseline?.invariants?.[idx];
-    const clampedScore = forceZeroJoule
+    const clampedScore = isBtc2009GenesisFrontier
+      ? 1.0
+      : forceZeroJoule
       ? 0
       : Math.max(0, Math.min(1, Number(inv.score) || 0));
     const filteredReceipts = Array.isArray(inv.receipts)
@@ -3494,7 +3963,9 @@ export function normalizeAuditPayload(
     !isBlockDagCarrierOverlay &&
     (isAuxPowOverlay || overlayCurve?.carrierConsensusFamily !== 'BLOCKDAG_POW');
 
-  const detectedFamily: ConsensusFamily = finalForceZeroJoule
+  const detectedFamily: ConsensusFamily = isBtc2009GenesisFrontier
+    ? 'LINEAR_POW'
+    : finalForceZeroJoule
     ? 'ZERO_JOULE_BFT'
     : allowHistoricalSpecieBacking
     ? 'ENERGY_ARBITRAGED_POW'
@@ -3516,7 +3987,12 @@ export function normalizeAuditPayload(
     ? 'BLOCKDAG_POW'
     : 'LINEAR_POW';
 
-  if (detectedFamily === 'ZERO_JOULE_BFT' || finalForceZeroJoule) {
+  if (isBtc2009GenesisFrontier) {
+    cleanInvariants.forEach((inv) => {
+      inv.score = 1.0;
+      inv.status = 'ACTIVE';
+    });
+  } else if (detectedFamily === 'ZERO_JOULE_BFT' || finalForceZeroJoule) {
     cleanInvariants.forEach((inv) => {
       inv.score = 0;
     });
@@ -3707,17 +4183,32 @@ export function normalizeAuditPayload(
     (isHistoricalAudit ? `Audited Architecture (${options.timelineYear} Horizon)` : 'Audited Consensus Architecture');
   const resolvedCertainty = String(parsed.certainty || 'HIGH CERTAINTY').toUpperCase();
 
+  const syncedInvariants = cleanInvariants.map((inv) => ({
+    ...inv,
+    paragraph: synchronizeInvariantParagraphScore(inv.paragraph, inv.score) || inv.paragraph,
+    geniusParagraph:
+      synchronizeInvariantParagraphScore(inv.geniusParagraph, inv.score) || inv.geniusParagraph
+  }));
+
   const rawConclusion = stripTrailingDash(parsed.conclusion);
-  const resolvedConclusion =
+  const baseConclusion =
     rawConclusion.length >= 80
       ? rawConclusion
       : `Evaluating ${resolvedName} (${cleanTicker}) through the GRADE evidence certainty framework${
           isHistoricalAudit ? ` as of ${options.timelineYear}` : ''
-        } yields a ${resolvedCertainty} rating across all six thermodynamic invariants (${cleanInvariants
-          .map((inv) => `${inv.id}: ${formatScore(inv.score)}`)
-          .join(', ')}), resulting in a total score of ${formatScore(
-          exactSum
+        } yields a ${resolvedCertainty} rating across all six thermodynamic invariants (${syncedInvariants
+          .map((inv) => `${inv.id}: ${inv.score.toFixed(2)}`)
+          .join(', ')}), resulting in a total score of ${exactSum.toFixed(
+          2
         )} out of 6.00 and a terminal compliance grade of ${derivedGrade}.`;
+  const resolvedConclusion = synchronizeConclusionProseWithBubble(baseConclusion, {
+    ticker: cleanTicker,
+    name: resolvedName,
+    certainty: resolvedCertainty,
+    totalScore: exactSum,
+    grade: derivedGrade,
+    scores: syncedInvariants.map((inv) => inv.score)
+  });
 
   const refreshedAtLabel = new Date().toLocaleTimeString([], {
     hour: '2-digit',
@@ -3737,7 +4228,7 @@ export function normalizeAuditPayload(
       totalScore: exactSum,
       grade: derivedGrade,
       conclusion: resolvedConclusion,
-      invariants: cleanInvariants
+      invariants: syncedInvariants
     },
     {
       preserveSecretGeniusProse: options.preserveSecretGeniusProse,
@@ -3755,7 +4246,7 @@ export function normalizeAuditPayload(
     totalScore: exactSum,
     certainty: resolvedCertainty,
     conclusion: resolvedConclusion,
-    invariants: cleanInvariants,
+    invariants: syncedInvariants,
     geniusParagraphs: refreshedGeniusParagraphs,
     lastFreshAuditAt: refreshedAtLabel,
     scoreDelta,
@@ -3769,7 +4260,9 @@ export function normalizeAuditPayload(
     ).filter(Boolean),
     ...(isOverlay ? { isUpperLayerOverlayOrChannel: true } : {}),
     ...(options.preserveSecretGeniusProse ? { usesSecretTemplate: true } : {}),
-    ...(options.timelineYear ? { auditedAtTimelineYear: options.timelineYear } : {}),
+    ...(options.timelineYear
+      ? { auditedAtTimelineYear: options.timelineYear === '2008' ? '2009' : options.timelineYear }
+      : {}),
     ...(options.whitepaperSource || existingBaseline?.whitepaperSource
       ? { whitepaperSource: options.whitepaperSource || existingBaseline?.whitepaperSource }
       : {})
@@ -3787,6 +4280,135 @@ function appendReceiptsIfAbsent(body: string, label: string, receipts: string[] 
   if (hasAnyReceipt) return cleanBody;
   const separator = /[.!?]$/.test(cleanBody) ? ' ' : '. ';
   return `${cleanBody}${separator}${label}: ${list.join(' • ')}.`;
+}
+
+export interface SecretRubricComplianceReport {
+  compliant: boolean;
+  issues: string[];
+}
+
+export function inspectSecretRubricCompliance(
+  audit: Pick<AuditData, 'ticker' | 'name' | 'grade' | 'conclusion' | 'invariants'> | null | undefined
+): SecretRubricComplianceReport {
+  const issues: string[] = [];
+  if (!audit || !Array.isArray(audit.invariants) || audit.invariants.length < 6) {
+    return { compliant: false, issues: ['missing_6_invariants'] };
+  }
+
+  const tk = String(audit.ticker || '').trim().toUpperCase();
+  if (tk === 'BTC' && /segwit/i.test(String(audit.name || ''))) {
+    issues.push('btc_alias_name_drift_segwit');
+  }
+
+  const invs = audit.invariants.slice(0, 6);
+  const gps = invs.map((inv) => stripTrailingDash(inv?.geniusParagraph || ''));
+  const nps = invs.map((inv) => stripTrailingDash(inv?.paragraph || ''));
+
+  invs.forEach((_, idx) => {
+    const label = `inv0${idx + 1}`;
+    const gp = gps[idx];
+    const np = nps[idx];
+    if (gp.length < 750) {
+      issues.push(`${label}_genius_too_short(${gp.length})`);
+    }
+    if (np.length < 110) {
+      issues.push(`${label}_normie_too_short(${np.length})`);
+    }
+    if (/\b\d+\.\d+\s*\/\s*1\.00?\b/.test(gp)) {
+      issues.push(`${label}_genius_inline_score_spoiler`);
+    }
+    if (/\b\d+\.\d+\s*\/\s*1\.00?\b/.test(np)) {
+      issues.push(`${label}_normie_inline_score_spoiler`);
+    }
+    if (/VOID\s*·\s*E=0/i.test(gp) || /VOID\s*·\s*E=0/i.test(np)) {
+      issues.push(`${label}_legacy_void_tag`);
+    }
+    if (
+      /Empirical telemetry confirms:|Key immutability telemetry:|Partition and resplice records confirm:/i.test(
+        gp
+      )
+    ) {
+      issues.push(`${label}_legacy_synthetic_receipt_tag`);
+    }
+    if (tk !== 'KAS' && /\bIn contrast,\s*Kaspa/i.test(gp)) {
+      issues.push(`${label}_genius_unsolicited_kaspa_contrast`);
+    }
+    if (tk !== 'KAS' && /\bIn contrast,\s*Kaspa/i.test(np)) {
+      issues.push(`${label}_normie_unsolicited_kaspa_contrast`);
+    }
+  });
+
+  if (!/^Evaluating\b/i.test(gps[0])) {
+    issues.push('inv01_missing_evaluating_opening');
+  }
+  if (
+    !/^(?:This\b|At the second physical invariant)/i.test(gps[1]) ||
+    !/Thermodynamic Cost Floor/i.test(gps[1].slice(0, 360))
+  ) {
+    issues.push('inv02_missing_cost_floor_bridge');
+  }
+  if (!/Historical Immutability/i.test(gps[2].slice(0, 360))) {
+    issues.push('inv03_missing_historical_immutability_lead');
+  }
+  if (!/^Under (?:the stress of )?a wartime/i.test(gps[3])) {
+    issues.push('inv04_missing_wartime_partition_opening');
+  }
+  if (!/^Examining\b/i.test(gps[4]) || !/State Machine Topology/i.test(gps[4].slice(0, 300))) {
+    issues.push('inv05_missing_state_topology_opening');
+  }
+  if (
+    !/^(?:Evaluating|Examining|Auditing|On|Turning to|Assessing|Measuring|By generalizing)\b/i.test(
+      gps[5]
+    ) ||
+    !/Thermodynamic Velocity/i.test(gps[5].slice(0, 300))
+  ) {
+    issues.push('inv06_missing_thermodynamic_velocity_opening');
+  }
+
+  const conclusion = stripTrailingDash(audit.conclusion || '');
+  if (
+    !/^Evaluating these findings through the GRADE evidence certainty framework/i.test(conclusion)
+  ) {
+    issues.push('conclusion_missing_grade_certainty_opening');
+  }
+  if (tk !== 'KAS' && /\bIn contrast,\s*Kaspa/i.test(conclusion)) {
+    issues.push('conclusion_unsolicited_kaspa_contrast');
+  }
+  const proseGrade = extractTerminalGradeFromProse(conclusion);
+  const expectedGrade = String(audit.grade || '').trim().toUpperCase();
+  if (expectedGrade && proseGrade !== expectedGrade) {
+    issues.push(`conclusion_grade_mismatch(${proseGrade || 'none'}!=${expectedGrade})`);
+  }
+
+  return {
+    compliant: issues.length === 0,
+    issues
+  };
+}
+
+function isCompleteSecretStructuredProse(
+  invs: InvariantData[],
+  explicitFlag?: boolean
+): boolean {
+  if (explicitFlag) return true;
+  if (!Array.isArray(invs) || invs.length < 6) return false;
+  const gp0 = stripTrailingDash(invs[0]?.geniusParagraph || '');
+  const gp3 = stripTrailingDash(invs[3]?.geniusParagraph || '');
+  const structuralMatch =
+    /^Evaluating\b/i.test(gp0) && /^Under (?:the stress of )?a wartime/i.test(gp3);
+  return (
+    structuralMatch &&
+    invs.every((inv) => {
+      const gp = String(inv?.geniusParagraph || '').trim();
+      return (
+        gp.length >= 240 &&
+        !/\b\d+\.\d+\s*\/\s*1\.00\b/.test(gp) &&
+        !/Empirical telemetry confirms:|Key immutability telemetry:|Partition and resplice records confirm:/i.test(
+          gp
+        )
+      );
+    })
+  );
 }
 
 export function buildCanonicalSingleInvariantEssayParagraph(
@@ -3808,33 +4430,41 @@ export function buildCanonicalSingleInvariantEssayParagraph(
   const name = auditObj.name || auditObj.ticker || 'Asset';
   const ticker = String(auditObj.ticker || '').toUpperCase();
   const arch = auditObj.architecture || 'Audited Consensus Architecture';
-  const preserveSecret = Boolean(
-    options.preserveSecretGeniusProse || auditObj.usesSecretTemplate
+  const preserveSecret = isCompleteSecretStructuredProse(
+    invs,
+    Boolean(options.preserveSecretGeniusProse || auditObj.usesSecretTemplate)
   );
 
   if (preserveSecret) {
     if (invIdx >= 0 && invIdx <= 3) {
-      return stripTrailingDash(invs[invIdx]?.geniusParagraph || invs[invIdx]?.paragraph || '');
+      const raw = stripTrailingDash(invs[invIdx]?.geniusParagraph || invs[invIdx]?.paragraph || '');
+      return synchronizeInvariantParagraphScore(raw, Number(invs[invIdx]?.score) || 0) || raw;
     }
-    const p5 = stripTrailingDash(invs[4]?.geniusParagraph || invs[4]?.paragraph || '');
-    const p6 = stripTrailingDash(invs[5]?.geniusParagraph || invs[5]?.paragraph || '');
+    const raw5 = stripTrailingDash(invs[4]?.geniusParagraph || invs[4]?.paragraph || '');
+    const raw6 = stripTrailingDash(invs[5]?.geniusParagraph || invs[5]?.paragraph || '');
+    const p5 = synchronizeInvariantParagraphScore(raw5, Number(invs[4]?.score) || 0) || raw5;
+    const p6 = synchronizeInvariantParagraphScore(raw6, Number(invs[5]?.score) || 0) || raw6;
     return [p5, p6].filter(Boolean).join(' ').trim();
   }
 
   if (invIdx === 0) {
     const inv = invs[0];
-    const p1 = stripTrailingDash(inv?.geniusParagraph || inv?.paragraph || '');
+    const s1 = (Number(inv?.score) || 0).toFixed(2);
+    const p1Raw = stripTrailingDash(inv?.geniusParagraph || inv?.paragraph || '');
+    const p1 = synchronizeInvariantParagraphScore(p1Raw, Number(inv?.score) || 0) || p1Raw;
     const withReceipts = appendReceiptsIfAbsent(p1, 'Empirical telemetry confirms', inv?.receipts);
     if (/^Evaluating\b/i.test(withReceipts)) return withReceipts;
     if (/^At the foundational layer of Existential Sovereignty/i.test(withReceipts)) {
       return `Evaluating ${name} (${ticker}) against the six physical invariants of a sovereign ledger exposes the structural reality of its ${arch}. ${withReceipts}`;
     }
-    return `Evaluating ${name} (${ticker}) against the six physical invariants of a sovereign ledger exposes the structural reality of its ${arch}. At the foundational layer of Existential Sovereignty and Entity Decoupling (${formatScore(inv?.score)}/1.0), ${withReceipts}`;
+    return `Evaluating ${name} (${ticker}) against the six physical invariants of a sovereign ledger exposes the structural reality of its ${arch}. At the foundational layer of Existential Sovereignty and Entity Decoupling (${s1} / 1.00), ${withReceipts}`;
   }
 
   if (invIdx === 1) {
     const inv = invs[1];
-    const p2 = stripTrailingDash(inv?.geniusParagraph || inv?.paragraph || '');
+    const s2 = (Number(inv?.score) || 0).toFixed(2);
+    const p2Raw = stripTrailingDash(inv?.geniusParagraph || inv?.paragraph || '');
+    const p2 = synchronizeInvariantParagraphScore(p2Raw, Number(inv?.score) || 0) || p2Raw;
     const withReceipts = appendReceiptsIfAbsent(
       p2,
       'Every unit of monetary issuance must be weighed against the First Law of Thermodynamics',
@@ -3847,14 +4477,16 @@ export function buildCanonicalSingleInvariantEssayParagraph(
     ) {
       return withReceipts;
     }
-    return `At the second physical invariant—the Thermodynamic Cost Floor (E > 0, scored ${formatScore(
-      inv?.score
-    )}/1.0)—${withReceipts}`;
+    const costLabel =
+      (Number(inv?.score) || 0) <= 0 ? `E = 0 Joules, scored 0.00 / 1.00` : `E > 0, scored ${s2} / 1.00`;
+    return `At the second physical invariant—the Thermodynamic Cost Floor (${costLabel})—${withReceipts}`;
   }
 
   if (invIdx === 2) {
     const inv = invs[2];
-    const p3 = stripTrailingDash(inv?.geniusParagraph || inv?.paragraph || '');
+    const s3 = (Number(inv?.score) || 0).toFixed(2);
+    const p3Raw = stripTrailingDash(inv?.geniusParagraph || inv?.paragraph || '');
+    const p3 = synchronizeInvariantParagraphScore(p3Raw, Number(inv?.score) || 0) || p3Raw;
     const withReceipts = appendReceiptsIfAbsent(p3, 'Key immutability telemetry', inv?.receipts);
     if (
       /^(On Historical Immutability|Examining Historical Immutability|Because [^.]*(Historical Immutability|Landauer|irreversible heat))/i.test(
@@ -3863,33 +4495,33 @@ export function buildCanonicalSingleInvariantEssayParagraph(
     ) {
       return withReceipts;
     }
-    return `Examining Historical Immutability and the Physical Arrow of Time (${formatScore(
-      inv?.score
-    )}/1.0) against the Second Law of Thermodynamics and Landauer’s Principle (ΔQ ≥ kB·T·ln2): ${withReceipts}`;
+    return `Examining Historical Immutability and the Physical Arrow of Time (${s3} / 1.00) against the Second Law of Thermodynamics and Landauer’s Principle (ΔQ ≥ kB·T·ln2): ${withReceipts}`;
   }
 
   if (invIdx === 3) {
     const inv = invs[3];
-    const p4 = stripTrailingDash(inv?.geniusParagraph || inv?.paragraph || '');
+    const s4 = (Number(inv?.score) || 0).toFixed(2);
+    const p4Raw = stripTrailingDash(inv?.geniusParagraph || inv?.paragraph || '');
+    const p4 = synchronizeInvariantParagraphScore(p4Raw, Number(inv?.score) || 0) || p4Raw;
     const withReceipts = appendReceiptsIfAbsent(p4, 'Partition and resplice records confirm', inv?.receipts);
     if (/^(Under the stress of a wartime|Under a wartime network partition)/i.test(withReceipts)) {
       return withReceipts;
     }
-    return `Under the stress of a wartime network partition and subsequent undersea fiber-optic cable resplice (Dynamic Availability, scored ${formatScore(
-      inv?.score
-    )}/1.0): ${withReceipts}`;
+    return `Under the stress of a wartime network partition and subsequent undersea fiber-optic cable resplice (Dynamic Availability, scored ${s4} / 1.00): ${withReceipts}`;
   }
 
   const inv5 = invs[4];
   const inv6 = invs[5];
-  const p5 = stripTrailingDash(inv5?.geniusParagraph || inv5?.paragraph || '');
-  const p6 = stripTrailingDash(inv6?.geniusParagraph || inv6?.paragraph || '');
+  const s5 = (Number(inv5?.score) || 0).toFixed(2);
+  const s6 = (Number(inv6?.score) || 0).toFixed(2);
+  const p5Raw = stripTrailingDash(inv5?.geniusParagraph || inv5?.paragraph || '');
+  const p6Raw = stripTrailingDash(inv6?.geniusParagraph || inv6?.paragraph || '');
+  const p5 = synchronizeInvariantParagraphScore(p5Raw, Number(inv5?.score) || 0) || p5Raw;
+  const p6 = synchronizeInvariantParagraphScore(p6Raw, Number(inv6?.score) || 0) || p6Raw;
   const hasTopicIntro5 = /^Examining [^.]*State Machine Topology/i.test(p5);
   const p5Formatted = hasTopicIntro5
     ? p5
-    : `Examining ${name}’s State Machine Topology (${formatScore(
-        inv5?.score
-      )}/1.0) and Thermodynamic Velocity (${formatScore(inv6?.score)}/1.0, M = 1.0 benchmark): ${p5}`;
+    : `Examining ${name}’s State Machine Topology (${s5} / 1.00) and Thermodynamic Velocity (${s6} / 1.00, M = 1.0 benchmark): ${p5}`;
 
   const isPreCrescendoHistorical =
     typeof options.maxYear === 'number' && Number.isFinite(options.maxYear) && options.maxYear < 2025;
@@ -3905,7 +4537,7 @@ export function buildCanonicalSingleInvariantEssayParagraph(
   } else {
     const hasKasContrast =
       ticker === 'KAS' ||
-      /Kaspa[’']s stateless, contention-free|Proof-of-Work BlockDAG[^\n.]*M\s*=\s*1\.0/i.test(p6);
+      /Kaspa[’']s stateless|Proof-of-Work BlockDAG[^\n.]*M\s*=\s*1\.0/i.test(p6);
     contrastTail = hasKasContrast
       ? ''
       : ' In contrast, Kaspa’s stateless, contention-free Proof-of-Work BlockDAG settles parallel UTXO state transitions natively on Layer 1 at 10+ blocks per second without validator blacklists, partition halts, or orphan work destruction (M = 1.0).';
@@ -3933,27 +4565,48 @@ export function buildCanonicalGeniusParagraphs(
   } = {}
 ): string[] {
   const invs = auditObj.invariants || [];
-  const allReceipts = invs
+  const scores = invs.map((inv) => Number(inv?.score) || 0);
+  const resolvedTotal =
+    typeof auditObj.totalScore === 'number' && Number.isFinite(auditObj.totalScore)
+      ? auditObj.totalScore
+      : Number(scores.reduce((acc, v) => acc + v, 0).toFixed(2));
+  const resolvedGrade =
+    auditObj.grade ||
+    deriveGradeFromTotal(resolvedTotal, scores[1] ?? 0, scores[0] ?? 1);
+  const topReceipts = invs
     .flatMap((i) => i.receipts || [])
     .filter(Boolean)
+    .slice(0, 5)
     .join(', ');
   const conclusionText = stripTrailingDash(auditObj.conclusion || '');
   const certainty = String(auditObj.certainty || 'HIGH CERTAINTY').toUpperCase();
-  const preserveSecret = Boolean(
-    options.preserveSecretGeniusProse || auditObj.usesSecretTemplate
+  const certaintyTitle = formatCertaintyTitleCase(certainty);
+  const preserveSecret = isCompleteSecretStructuredProse(
+    invs,
+    Boolean(options.preserveSecretGeniusProse || auditObj.usesSecretTemplate)
   );
-  const hasGradeIntro = /^Evaluating these findings through the GRADE evidence certainty framework/i.test(
-    conclusionText
-  );
+  const hasGradeIntro =
+    /^(?:Evaluating\b[^.]{0,140}\bGRADE evidence certainty framework|GRADE Evidence Certainty\b)/i.test(
+      conclusionText
+    );
 
-  const paragraph6 =
+  const rawParagraph6 =
     preserveSecret && conclusionText.length > 0
       ? conclusionText
       : hasGradeIntro
       ? conclusionText
-      : `Evaluating these findings through the GRADE evidence certainty framework yields a ${certainty} rating, as every architectural metric—including ${
-          allReceipts || 'verified consensus constants'
+      : `Evaluating these findings through the GRADE evidence certainty framework yields a ${certaintyTitle} rating, as every architectural metric—including ${
+          topReceipts || 'verified consensus constants'
         }—is empirically verifiable in official records. ${conclusionText}`.trim();
+
+  const paragraph6 = synchronizeConclusionProseWithBubble(rawParagraph6, {
+    ticker: auditObj.ticker,
+    name: auditObj.name,
+    certainty,
+    totalScore: resolvedTotal,
+    grade: resolvedGrade,
+    scores
+  });
 
   return [
     buildCanonicalSingleInvariantEssayParagraph(auditObj, 0, options),
@@ -3961,6 +4614,494 @@ export function buildCanonicalGeniusParagraphs(
     buildCanonicalSingleInvariantEssayParagraph(auditObj, 2, options),
     buildCanonicalSingleInvariantEssayParagraph(auditObj, 3, options),
     buildCanonicalSingleInvariantEssayParagraph(auditObj, 4, options),
+    paragraph6
+  ];
+}
+
+function formatCertaintyTitleCase(rawCertainty?: string): string {
+  const upper = String(rawCertainty || 'HIGH CERTAINTY').toUpperCase();
+  if (upper.includes('MODERATE')) return 'Moderate Certainty';
+  if (upper.includes('LOW')) return 'Low Certainty';
+  return 'High Certainty';
+}
+
+function stripInlineScoreParentheticals(raw: string): string {
+  return String(raw || '')
+    // "(E > 0, scored 0.35 / 1.00)" -> "(E > 0)"
+    .replace(
+      /\(\s*(E\s*>\s*0|E\s*=\s*0(?:\s*Joules)?|M\s*=\s*1\.0|M\s*=\s*0(?:\.00?)?)\s*,\s*[^)]*\b\d+\.\d+\s*\/\s*1\.00?[^)]*\)/gi,
+      '($1)'
+    )
+    // Any other parenthetical containing an inline "/ 1.00" score spoiler (e.g. "(0.75 / 1.00)", "(plunging from 0.75 down to 0.30 / 1.00)")
+    .replace(/\s*\([^)]*\b\d+\.\d+\s*\/\s*1\.00?\b[^)]*\)/gi, '')
+    // "(locked to VOID · E=0 UNANCHORED...)" or "(both locked to VOID...)"
+    .replace(/\s*\([^)]*VOID\s*·\s*E=0[^)]*\)/gi, '')
+    // "scores 1.00 / 1.00 on Dynamic Availability" / "yields a 0.65 / 1.00 on Dynamic Availability" -> "addresses <Invariant>"
+    .replace(
+      /\b(?:scores|scored|earns|earned|receives|achieves|achieved|maintains|maintained|yields(?:\s+a)?)(?:\s+(?:just|only))?\s+\d+\.\d+\s*\/\s*1\.00?\s+(?:on|in|for)\s+/gi,
+      'addresses '
+    )
+    // "degrades to 0.35 / 1.00 on Dynamic Availability" -> "strains Dynamic Availability"
+    .replace(
+      /\b(?:degrades|drops|falls|collapses|plunges|sinks)\s+(?:down\s+)?to\s+\d+\.\d+\s*\/\s*1\.00?\s+(?:on|in|for)\s+/gi,
+      'strains '
+    )
+    // "compresses Dynamic Availability down to 0.40 / 1.00"
+    .replace(/\b(Dynamic\s+Availability)\s+down\s+to\s+\d+\.\d+\s*\/\s*1\.00?\b/gi, '$1')
+    // "Dynamic Availability drops to 0.35 / 1.00"
+    .replace(/\b(Dynamic\s+Availability)\s+drops\s+to\s+\d+\.\d+\s*\/\s*1\.00?\b/gi, '$1 degrades')
+    // "...scores 0.00 / 1.00 ..." vs "...scores 0.85 / 1.00..."
+    .replace(/\bscores\s+0\.00\s*\/\s*1\.00?\b/gi, 'fails completely')
+    .replace(/\bscores\s+(?:(?:just|only)\s+)?\d+\.\d+\s*\/\s*1\.00?\b/gi, 'is bounded')
+    .replace(/\s*,?\s*scor(?:ed|ing)\s+\d+\.\d+\s*\/\s*1\.00?\b/gi, '')
+    .replace(/\s*(?:(?:down\s+)?to|at|of|:|=)?\s*\b\d+\.\d+\s*\/\s*1\.00?\b/gi, '')
+    .replace(/\s+([.,;:])/g, '$1')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
+function stripNonKasContrastTail(raw: string, ticker: string): string {
+  if (String(ticker || '').toUpperCase() === 'KAS') return raw;
+  return String(raw || '')
+    .replace(/\s*In contrast,\s*Kaspa[’']s[^.!?]*[.!?]/gi, '')
+    .replace(/\s*[—–-]\s*(?:and\s+)?standing\s+(?:orders\s+of\s+magnitude\s+behind|as\s+the\s+thermodynamic\s+opposite\s+of)\s+Kaspa[’']s[^.!?]*(?=[.!?])/gi, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
+function splitProseSentences(raw: string): string[] {
+  const clean = stripTrailingDash(raw).replace(/\s+/g, ' ').trim();
+  if (!clean) return [];
+  return clean
+    .split(/(?<!\b(?:e\.g|i\.e|vs|approx|cf|al|Fig|Eq|No|Sec))(?<=[.!?])\s+(?=[A-Z"“‘(\[])/g)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+function stripVerboseCodePathsForNormie(raw: string): string {
+  return String(raw || '')
+    .replace(
+      /\s*\([^)]*(?:\b(?:src|crates|pkg|internal|core|cmd|params)\/[A-Za-z0-9_./-]+|\b[A-Za-z0-9_-]+\.(?:rs|go|cpp|hpp|c|h|sol|ts|py|proto)\b)[^)]*\)/gi,
+      ''
+    )
+    .replace(/`/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
+function compactNormieProseText(raw: string, maxSentences = 2, maxWords = 58): string {
+  const cleaned = stripInlineScoreParentheticals(stripVerboseCodePathsForNormie(raw));
+  const sentences = splitProseSentences(cleaned);
+  if (sentences.length === 0) return '';
+  const picked: string[] = [];
+  let wordsSoFar = 0;
+  for (let i = 0; i < Math.min(sentences.length, maxSentences); i++) {
+    const s = sentences[i];
+    if (
+      /^Empirical telemetry confirms:|^Every unit of monetary issuance must be weighed|^Key immutability telemetry:|^Partition and resplice records confirm:/i.test(
+        s
+      )
+    ) {
+      continue;
+    }
+    const w = s.split(/\s+/).filter(Boolean).length;
+    if (picked.length > 0 && wordsSoFar + w > maxWords) break;
+    picked.push(s);
+    wordsSoFar += w;
+  }
+  return picked.join(' ').trim();
+}
+
+function lowercaseLeadIfSafe(text: string): string {
+  if (!text) return text;
+  if (/^(Every|While|By|Unlike|Running|Inheriting|Because|With|No|Active|Zero-joule|Fair-launch|Targeting|Forked|Under|Full|Plaintext|Once)\b/.test(text)) {
+    return text.charAt(0).toLowerCase() + text.slice(1);
+  }
+  return text;
+}
+
+function extractSecretLeadSentence(geniusRaw: string | undefined, ticker: string): string {
+  if (!geniusRaw) return '';
+  const cleaned = stripNonKasContrastTail(
+    stripInlineScoreParentheticals(stripVerboseCodePathsForNormie(geniusRaw)),
+    ticker
+  );
+  const sentences = splitProseSentences(cleaned);
+  return sentences[0] || '';
+}
+
+function pickNonRedundantNormieSupport(
+  leadSentence: string,
+  normieRaw: string | undefined,
+  quickSummaryRaw: string | undefined,
+  hasDistinctGeniusProse: boolean,
+  ticker: string,
+  maxSentences = 1,
+  maxWords = 40
+): string {
+  const leadWords = leadSentence.split(/\s+/).filter(Boolean).length;
+  if (leadWords >= 48) {
+    return '';
+  }
+
+  const primarySource = hasDistinctGeniusProse ? normieRaw || quickSummaryRaw : quickSummaryRaw || normieRaw;
+  const fallbackShort = quickSummaryRaw
+    ? stripNonKasContrastTail(
+        stripInlineScoreParentheticals(stripVerboseCodePathsForNormie(quickSummaryRaw)),
+        ticker
+      )
+    : '';
+
+  if (!primarySource) return '';
+  const cleaned = stripNonKasContrastTail(
+    stripInlineScoreParentheticals(stripVerboseCodePathsForNormie(primarySource)),
+    ticker
+  );
+  const sentences = splitProseSentences(cleaned);
+  if (sentences.length === 0) return '';
+
+  const leadNorm = leadSentence.toLowerCase().slice(0, 44);
+  const picked: string[] = [];
+  let wordsSoFar = 0;
+  for (const s of sentences) {
+    if (leadNorm && s.toLowerCase().startsWith(leadNorm)) continue;
+    if (
+      /^(Evaluating|At the foundational layer|At the second physical invariant|Examining|On Historical Immutability|On Thermodynamic Velocity|Under the stress of a wartime)/i.test(
+        s
+      ) &&
+      leadSentence.length > 0
+    ) {
+      continue;
+    }
+    const w = s.split(/\s+/).filter(Boolean).length;
+    if (picked.length >= maxSentences) break;
+    if (w > maxWords && fallbackShort && fallbackShort.length < s.length) {
+      const fbSentence = /[.!?]$/.test(fallbackShort) ? fallbackShort : `${fallbackShort}.`;
+      picked.push(fbSentence);
+      break;
+    }
+    if (picked.length > 0 && wordsSoFar + w > maxWords) break;
+    picked.push(/[.!?]$/.test(s) ? s : `${s}.`);
+    wordsSoFar += w;
+  }
+  return picked.join(' ').trim();
+}
+
+function extractConciseNormieVerdictTakeaway(
+  rawConclusion: string,
+  auditObj: {
+    name: string;
+    ticker: string;
+    grade: string;
+    totalScore: number;
+    scores: number[];
+  }
+): string {
+  const cleaned = stripNonKasContrastTail(stripVerboseCodePathsForNormie(rawConclusion), auditObj.ticker);
+  const sentences = splitProseSentences(cleaned);
+
+  // Look for the closing ontological verdict sentence (matching Secret Genius Paragraph 6's final sentence)
+  for (let i = sentences.length - 1; i >= 0; i--) {
+    const s = sentences[i];
+    if (!/^[A-Z"“‘]/.test(s)) continue;
+    if (s.length < 36 || s.length > 260) continue;
+    if (/GRADE evidence certainty/i.test(s)) continue;
+    if (/\b(?:terminal\s+compliance\s+grade|compliance\s+grade\s+of|Total\s+Score|Across\s+the\s+six)\b/i.test(s)) continue;
+    if (/\b(?:out\s+of|\/)\s*6(?:\.00?)?\b/i.test(s)) continue;
+    if (/\b01\s*[:=]|\bInvariant\s*01\b/i.test(s)) continue;
+    if ((s.match(/\//g) || []).length >= 2) continue;
+    return /[.!?]$/.test(s) ? s : `${s}.`;
+  }
+
+  const [s1, s2, , , , s6] = auditObj.scores;
+  if (s2 <= 0) {
+    return 'It is not sound money or a decentralized physical ledger; it is a permissioned zero-joule settlement database operating without physical energetic cost.';
+  }
+  if (s1 <= 0) {
+    return 'While active Proof-of-Work expends real physical energy, zero-joule insider pre-allocations or mandatory protocol taxes introduce Cantillon energy arbitrage that caps its monetary compliance.';
+  }
+  if (s6 >= 0.95 && auditObj.totalScore >= 5.75) {
+    return 'Fair-launch Proof-of-Work combined with sub-second parallel BlockDAG settlement satisfies all six thermodynamic laws without orphan waste or corporate capture.';
+  }
+  return 'Real physical energy anchors the ledger above zero-joule databases, while its final grade reflects remaining single-chain, overlay, or logistical settlement constraints.';
+}
+
+export function buildCanonicalSingleInvariantNormieParagraph(
+  auditObj: {
+    ticker: string;
+    name: string;
+    architecture: string;
+    invariants: InvariantData[];
+  },
+  invIdx: number,
+  _options: {
+    maxYear?: number;
+    contemporaryVelocityContrast?: string;
+  } = {}
+): string {
+  const invs = auditObj.invariants || [];
+  const name = auditObj.name || auditObj.ticker || 'Asset';
+  const ticker = String(auditObj.ticker || '').toUpperCase();
+  const arch = auditObj.architecture || 'Audited Consensus Architecture';
+  const costFloor = Number(invs[1]?.score) || 0;
+
+  if (invIdx === 0) {
+    const inv = invs[0];
+    const hasDistinctGenius =
+      Boolean(inv?.geniusParagraph) &&
+      String(inv?.geniusParagraph || '').trim().length > String(inv?.paragraph || '').trim().length + 60;
+    const geniusSentences = splitProseSentences(
+      stripInlineScoreParentheticals(stripVerboseCodePathsForNormie(inv?.geniusParagraph || ''))
+    );
+    const evalIntro =
+      geniusSentences[0] && /^Evaluating\b/i.test(geniusSentences[0])
+        ? geniusSentences[0]
+        : `Evaluating ${name} (${ticker}) against the six physical invariants of a sovereign ledger reveals the structural reality of its ${arch}.`;
+    const rawSource = hasDistinctGenius
+      ? inv?.paragraph || inv?.quickSummary || ''
+      : inv?.quickSummary || inv?.paragraph || '';
+    const body = compactNormieProseText(rawSource, 1, 44);
+    if (/^Evaluating\b/i.test(body)) return body;
+    if (/^At the foundational layer of Existential Sovereignty/i.test(body)) {
+      return `${evalIntro} ${body}`.replace(/\s+/g, ' ').trim();
+    }
+    const cleanBody = /[.!?]$/.test(body) ? body : body ? `${body}.` : '';
+    return `${evalIntro} At the foundational layer of Existential Sovereignty and Entity Decoupling, ${lowercaseLeadIfSafe(cleanBody)}`
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  if (invIdx === 1) {
+    const inv = invs[1];
+    const hasDistinctGenius =
+      Boolean(inv?.geniusParagraph) &&
+      String(inv?.geniusParagraph || '').trim().length > String(inv?.paragraph || '').trim().length + 60;
+    const secretLead = extractSecretLeadSentence(inv?.geniusParagraph, ticker);
+    const hasSecretBridge = /^(This\b|At the second physical invariant)/i.test(secretLead);
+    const fallbackLead =
+      costFloor <= 0
+        ? `This architecture rests upon a total violation of the Thermodynamic Cost Floor (E > 0), operating at strictly 0 Joules of physical consensus work.`
+        : `This architecture is anchored directly to the Thermodynamic Cost Floor (E > 0) through irreversible electrical Proof-of-Work.`;
+    const lead = hasSecretBridge ? secretLead : fallbackLead;
+    const support = pickNonRedundantNormieSupport(
+      lead,
+      inv?.paragraph,
+      inv?.quickSummary,
+      hasDistinctGenius,
+      ticker,
+      1,
+      40
+    );
+    return `${lead}${support ? ` ${support}` : ''}`.replace(/\s+/g, ' ').trim();
+  }
+
+  if (invIdx === 2) {
+    const inv = invs[2];
+    const hasDistinctGenius =
+      Boolean(inv?.geniusParagraph) &&
+      String(inv?.geniusParagraph || '').trim().length > String(inv?.paragraph || '').trim().length + 60;
+    const secretLead = extractSecretLeadSentence(inv?.geniusParagraph, ticker);
+    const hasSecretBridge = /^(Because\b|On Historical Immutability|Examining Historical Immutability)/i.test(
+      secretLead
+    );
+    const fallbackLead =
+      costFloor <= 0
+        ? `Because ${name} is completely unanchored from physical energy expenditure, it fails Historical Immutability and the Physical Arrow of Time.`
+        : `Because ${name} anchors its ledger to cumulative Proof-of-Work under Landauer’s Principle (ΔQ ≥ kB·T·ln2), it preserves Historical Immutability and the Physical Arrow of Time.`;
+    const lead = hasSecretBridge ? secretLead : fallbackLead;
+    const support = pickNonRedundantNormieSupport(
+      lead,
+      inv?.paragraph,
+      inv?.quickSummary,
+      hasDistinctGenius,
+      ticker,
+      1,
+      40
+    );
+    return `${lead}${support ? ` ${support}` : ''}`.replace(/\s+/g, ' ').trim();
+  }
+
+  if (invIdx === 3) {
+    const inv = invs[3];
+    const hasDistinctGenius =
+      Boolean(inv?.geniusParagraph) &&
+      String(inv?.geniusParagraph || '').trim().length > String(inv?.paragraph || '').trim().length + 60;
+    const secretLead = extractSecretLeadSentence(inv?.geniusParagraph, ticker);
+    const hasSecretBridge = /^Under (the stress of )?a wartime/i.test(secretLead);
+    const fallbackLead =
+      costFloor <= 0
+        ? `Under the stress of a wartime network partition, ${name}’s reliance on zero-joule quorum finality compromises its Dynamic Availability.`
+        : `Under the stress of a wartime network partition, ${name}’s Proof-of-Work consensus preserves Dynamic Availability without BFT supermajority halt traps.`;
+    const lead = hasSecretBridge ? secretLead : fallbackLead;
+    const support = pickNonRedundantNormieSupport(
+      lead,
+      inv?.paragraph,
+      inv?.quickSummary,
+      hasDistinctGenius,
+      ticker,
+      1,
+      42
+    );
+    return `${lead}${support ? ` ${support}` : ''}`.replace(/\s+/g, ' ').trim();
+  }
+
+  // Paragraph 5: Seamless narrative synthesis of Invariant 05 (State Machine Topology) + Invariant 06 (Thermodynamic Velocity M = 1.0)
+  // Strictly follows the Secret Genius flow: NO inline numeric score spoilers, NO colon bullet fragments, and NO unsolicited Kaspa shills.
+  const inv5 = invs[4];
+  const inv6 = invs[5];
+  const hasDistinctGenius5 =
+    Boolean(inv5?.geniusParagraph) &&
+    String(inv5?.geniusParagraph || '').trim().length > String(inv5?.paragraph || '').trim().length + 60;
+  const hasDistinctGenius6 =
+    Boolean(inv6?.geniusParagraph) &&
+    String(inv6?.geniusParagraph || '').trim().length > String(inv6?.paragraph || '').trim().length + 60;
+  const secretLead5 = extractSecretLeadSentence(inv5?.geniusParagraph, ticker);
+  const lead5 = /^Examining [^.]*State Machine Topology/i.test(secretLead5)
+    ? secretLead5
+    : `Examining ${name}’s State Machine Topology exposes its underlying execution and state-isolation model.`;
+  const support5 = pickNonRedundantNormieSupport(
+    lead5,
+    inv5?.paragraph,
+    inv5?.quickSummary,
+    hasDistinctGenius5,
+    ticker,
+    1,
+    36
+  );
+
+  const secretLead6 = extractSecretLeadSentence(inv6?.geniusParagraph, ticker);
+  const lead6 =
+    /^(Evaluating|On|Examining|Auditing|Turning to|Assessing|Measuring|By generalizing) [^.]*Thermodynamic Velocity/i.test(
+      secretLead6
+    )
+      ? secretLead6
+      : `Evaluating ${name}’s Thermodynamic Velocity (M = 1.0) measures how efficiently concurrent consensus work settles across network propagation delays.`;
+  const support6 = pickNonRedundantNormieSupport(
+    lead6,
+    inv6?.paragraph,
+    inv6?.quickSummary,
+    hasDistinctGenius6,
+    ticker,
+    1,
+    38
+  );
+
+  return [lead5, support5, lead6, support6]
+    .filter(Boolean)
+    .join(' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function buildCanonicalNormieParagraphs(
+  auditObj: {
+    ticker: string;
+    name: string;
+    architecture: string;
+    certainty?: string;
+    totalScore?: number;
+    grade?: string;
+    conclusion?: string;
+    invariants: InvariantData[];
+    auditedAtTimelineYear?: string;
+  },
+  options: {
+    maxYear?: number;
+    contemporaryVelocityContrast?: string;
+  } = {}
+): string[] {
+  const invs = auditObj.invariants || [];
+  const scores = Array.from({ length: 6 }, (_, idx) => Number(invs[idx]?.score) || 0);
+  const resolvedTotal =
+    typeof auditObj.totalScore === 'number' && Number.isFinite(auditObj.totalScore)
+      ? auditObj.totalScore
+      : Number(scores.reduce((acc, v) => acc + v, 0).toFixed(2));
+  const resolvedGrade =
+    String(
+      auditObj.grade || deriveGradeFromTotal(resolvedTotal, scores[1] ?? 0, scores[0] ?? 1)
+    )
+      .trim()
+      .toUpperCase() || 'F';
+  const certaintyTitle = formatCertaintyTitleCase(auditObj.certainty);
+  const tk = String(auditObj.ticker || 'ASSET').toUpperCase();
+  const name = auditObj.name || tk;
+
+  const resolvedMaxYear =
+    typeof options.maxYear === 'number'
+      ? options.maxYear
+      : auditObj.auditedAtTimelineYear && /^\d{4}$/.test(auditObj.auditedAtTimelineYear)
+      ? Number(auditObj.auditedAtTimelineYear)
+      : undefined;
+  const effectiveOptions = {
+    ...options,
+    ...(resolvedMaxYear ? { maxYear: resolvedMaxYear } : {})
+  };
+
+  // Pick up to 3 concise verified receipts across distinct invariants for Sentence 1 of Paragraph 6
+  const receiptCandidates: string[] = [];
+  for (const inv of invs) {
+    const cleanedReceipt = (inv?.receipts || [])
+      .map((r) =>
+        stripVerboseCodePathsForNormie(r)
+          .split(/\s+[—–]\s+|:\s+/)[0]
+          .replace(/\s+/g, ' ')
+          .replace(/[.;,]+$/, '')
+          .trim()
+      )
+      .find((r) => r.length >= 8 && r.length <= 64 && !/^Standard\s+Nakamoto\b/i.test(r));
+    if (cleanedReceipt && !receiptCandidates.includes(cleanedReceipt)) {
+      receiptCandidates.push(cleanedReceipt);
+    }
+    if (receiptCandidates.length >= 3) break;
+  }
+  if (receiptCandidates.length < 2) {
+    for (const inv of invs) {
+      const telClause = String(inv?.telemetry || '')
+        .split(/[|;•]/)[0]
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (
+        telClause.length >= 8 &&
+        telClause.length <= 58 &&
+        !receiptCandidates.includes(telClause)
+      ) {
+        receiptCandidates.push(telClause);
+      }
+      if (receiptCandidates.length >= 3) break;
+    }
+  }
+  const conciseReceipts = receiptCandidates.slice(0, 3);
+  const receiptClause =
+    conciseReceipts.length > 0
+      ? `, as key protocol records—including ${conciseReceipts.join(', ')}—are explicitly verifiable across official repositories and ledger telemetry`
+      : ' across verified protocol repositories and mainnet ledger records';
+
+  const [s1, s2, s3, s4, s5, s6] = scores.map((v) => v.toFixed(2));
+  const takeaway = extractConciseNormieVerdictTakeaway(auditObj.conclusion || '', {
+    name,
+    ticker: tk,
+    grade: resolvedGrade,
+    totalScore: resolvedTotal,
+    scores
+  });
+  const yearNote = resolvedMaxYear ? ` as of ${resolvedMaxYear}` : '';
+
+  // Exact 3-sentence Secret Genius Paragraph 6 architecture:
+  // 1) GRADE Evidence Certainty + Primary Verified Receipts
+  // 2) Named 6-Invariant Score Rollcall -> Total Score out of 6.00 -> Terminal Compliance Grade
+  // 3) Final Ontological Verdict Punchline LAST
+  const paragraph6 = `Evaluating these findings through the GRADE evidence certainty framework${yearNote} yields a ${certaintyTitle} rating${receiptClause}. Across the six thermodynamic invariants, ${name} scores ${s1} on Existential Sovereignty, ${s2} on Thermodynamic Cost Floor, ${s3} on Historical Immutability, ${s4} on Dynamic Availability, ${s5} on State Machine Topology, and ${s6} on Thermodynamic Velocity, yielding a total score of ${resolvedTotal.toFixed(
+    2
+  )} out of 6.00 and a terminal compliance grade of ${resolvedGrade}. ${takeaway}`
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  return [
+    buildCanonicalSingleInvariantNormieParagraph(auditObj, 0, effectiveOptions),
+    buildCanonicalSingleInvariantNormieParagraph(auditObj, 1, effectiveOptions),
+    buildCanonicalSingleInvariantNormieParagraph(auditObj, 2, effectiveOptions),
+    buildCanonicalSingleInvariantNormieParagraph(auditObj, 3, effectiveOptions),
+    buildCanonicalSingleInvariantNormieParagraph(auditObj, 4, effectiveOptions),
     paragraph6
   ];
 }

@@ -58,7 +58,11 @@ import {
 } from 'lucide-react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { onSnapshot, query, where } from 'firebase/firestore';
-import { PRELOADED_AUDITS, getGeniusForensicParagraphs } from './data/preloadedAudits.ts';
+import {
+  PRELOADED_AUDITS,
+  getGeniusForensicParagraphs,
+  getNormieForensicParagraphs
+} from './data/preloadedAudits.ts';
 import {
   ALIAS_MAP,
   CORE_SCAN_STAGES,
@@ -69,6 +73,7 @@ import {
   buildCanonicalSingleInvariantEssayParagraph,
   buildHistoricalEpochGeniusEssayParagraphs,
   buildHistoricalEpochInvariantProse,
+  buildHistoricalEpochNormieEssayParagraphs,
   canonicalizeAuditsCollection,
   clampSingleInvariantByPhysics,
   computeRunningAuditAccent,
@@ -88,6 +93,7 @@ import {
   resolveCanonicalAssetTicker,
   sanitizeInvLogsMap,
   sortAuditTickersByGrade,
+  synchronizeConclusionProseWithBubble,
   stripTrailingDash,
   type AuditData,
   type GroundingSource,
@@ -288,11 +294,15 @@ import {
   type ArchivedAuditListFilters
 } from './data/agentArchiveApi.ts';
 import {
+  computeCompareSidebarMaxHeightPx,
   computeConstellationScale,
   computeDisplayLayoutMetrics,
+  computeSyncBreakdownAvailableWidth,
+  computeSyncBreakdownSidebarClearancePx,
   computeSyncInvariantGridLayout,
   isBrowserZoomAtLeast150,
-  shouldShowFloatingCornerControls
+  shouldShowFloatingCornerControls,
+  shouldSlideDownLandauerFooter
 } from './data/displayScale.ts';
 import {
   MAX_AUDIT_SEARCH_CHARS,
@@ -787,7 +797,14 @@ function ThermodynamicAuditApp() {
       modalBodyRef.current.scrollTo({ top: 0, behavior: 'auto' });
     }
   }, [modalInvId, modalViewMode]);
+  const upperArenaWrapRef = useRef<HTMLDivElement | null>(null);
   const syncComparisonAnchorRef = useRef<HTMLDivElement | null>(null);
+  const syncBarRowRef = useRef<HTMLDivElement | null>(null);
+  const passedSidebarRef = useRef<HTMLElement | null>(null);
+  const failedSidebarRef = useRef<HTMLElement | null>(null);
+  const [syncSidebarClearancePx, setSyncSidebarClearancePx] = useState(0);
+  const [compareSidebarMaxHeightPx, setCompareSidebarMaxHeightPx] = useState<number | null>(null);
+  const [syncMainClientWidth, setSyncMainClientWidth] = useState<number | null>(null);
 
   // Clipboard Feedback State
   const [copiedTarget, setCopiedTarget] = useState<string | null>(null);
@@ -2465,6 +2482,139 @@ function ThermodynamicAuditApp() {
     displayMetrics.mainHorizontalPadPx
   ]);
 
+  useLayoutEffect(() => {
+    if (!isMultiStage || typeof window === 'undefined') {
+      setSyncSidebarClearancePx((prev) => (prev === 0 ? prev : 0));
+      setCompareSidebarMaxHeightPx((prev) => (prev === null ? prev : null));
+      setSyncMainClientWidth(null);
+      return undefined;
+    }
+
+    let rafId: number | null = null;
+    const measureSyncGeometry = () => {
+      rafId = null;
+      const anchorEl = syncComparisonAnchorRef.current || appRootRef.current;
+      if (anchorEl) {
+        const measuredW = Math.floor(anchorEl.getBoundingClientRect().width);
+        if (measuredW > 200) {
+          setSyncMainClientWidth((prev) => (prev === measuredW ? prev : measuredW));
+        }
+      }
+
+      if (stackBasketsBelow) {
+        setSyncSidebarClearancePx((prev) => (prev === 0 ? prev : 0));
+        setCompareSidebarMaxHeightPx((prev) => (prev === null ? prev : null));
+        return;
+      }
+
+      const scrollY = window.scrollY || window.pageYOffset || 0;
+      const passedRect = passedSidebarRef.current?.getBoundingClientRect();
+      const failedRect = failedSidebarRef.current?.getBoundingClientRect();
+      const constellationEl = constellationMeasureRef.current;
+      const constellationRect = constellationEl?.getBoundingClientRect();
+      const upperArenaRect = upperArenaWrapRef.current?.getBoundingClientRect() || constellationRect;
+      const syncRowRect = syncBarRowRef.current?.getBoundingClientRect();
+
+      const sidebarTopDocY = viewportMetrics.width < 1024 ? 152 : 126;
+      const targetConstellationH =
+        constellationEl && Number(constellationEl.dataset.targetHeight) > 0
+          ? Number(constellationEl.dataset.targetHeight)
+          : constellationRect?.height || 0;
+
+      const upperArenaBottomDocY =
+        constellationRect && targetConstellationH > 0
+          ? Math.round(constellationRect.top + scrollY + targetConstellationH)
+          : upperArenaRect && upperArenaRect.height > 0
+          ? Math.round(upperArenaRect.bottom + scrollY)
+          : 0;
+      const syncBarHeightPx =
+        syncRowRect && syncRowRect.height > 0 ? Math.ceil(syncRowRect.height) : 46;
+      const baseGapPx = isCompactHeight ? 10 : 12;
+
+      const nextSidebarMaxH = computeCompareSidebarMaxHeightPx({
+        isMultiStage: true,
+        stackBasketsBelow,
+        viewportWidth: viewportMetrics.width,
+        viewportHeight: viewportMetrics.height,
+        isCompactHeight,
+        upperArenaBottomDocY,
+        syncBarHeightPx,
+        sidebarTopDocY,
+        baseArenaToSyncGapPx: baseGapPx,
+        basketToSyncGapPx: 10,
+        syncToFooterGapPx: 10
+      });
+      setCompareSidebarMaxHeightPx((prev) =>
+        prev !== null && nextSidebarMaxH !== null && Math.abs(prev - nextSidebarMaxH) <= 1
+          ? prev
+          : prev === nextSidebarMaxH
+          ? prev
+          : nextSidebarMaxH
+      );
+
+      const passedBottomDocY =
+        passedRect && passedRect.height > 0 ? Math.round(passedRect.bottom + scrollY) : 0;
+      const failedBottomDocY =
+        failedRect && failedRect.height > 0 ? Math.round(failedRect.bottom + scrollY) : 0;
+      const rawMaxSidebarBottomDocY = Math.max(passedBottomDocY, failedBottomDocY);
+      const effectiveMaxSidebarBottomDocY =
+        nextSidebarMaxH && rawMaxSidebarBottomDocY > 0
+          ? Math.min(rawMaxSidebarBottomDocY, sidebarTopDocY + nextSidebarMaxH)
+          : rawMaxSidebarBottomDocY;
+
+      const nextClearance = computeSyncBreakdownSidebarClearancePx({
+        stackBasketsBelow,
+        maxSidebarBottomDocY: effectiveMaxSidebarBottomDocY,
+        syncBarBottomDocY: upperArenaBottomDocY,
+        baseGapPx,
+        minSidebarBufferPx: 10
+      });
+      setSyncSidebarClearancePx((prev) =>
+        Math.abs(prev - nextClearance) <= 1 ? prev : nextClearance
+      );
+    };
+
+    const scheduleMeasure = () => {
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(measureSyncGeometry);
+    };
+
+    measureSyncGeometry();
+
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(scheduleMeasure);
+      if (appRootRef.current) ro.observe(appRootRef.current);
+      if (syncBarRowRef.current) ro.observe(syncBarRowRef.current);
+      window.addEventListener('resize', scheduleMeasure, { passive: true });
+      return () => {
+        if (rafId !== null) window.cancelAnimationFrame(rafId);
+        ro.disconnect();
+        window.removeEventListener('resize', scheduleMeasure);
+      };
+    }
+
+    window.addEventListener('resize', scheduleMeasure, { passive: true });
+    return () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', scheduleMeasure);
+    };
+  }, [
+    isMultiStage,
+    isCompactHeight,
+    expandAllOrbits,
+    expandedSyncInvId,
+    pinOrientationMode,
+    constellationWrapWidth,
+    stageTickers.length,
+    stackBasketsBelow,
+    viewportMetrics.width,
+    viewportMetrics.height,
+    timelineYear,
+    isGeniusMode,
+    passedTickers.length,
+    failedTickers.length
+  ]);
+
   const lastLayoutSyncRef = useRef<{
     heroY: number;
     heroWidth: number;
@@ -2726,6 +2876,10 @@ function ThermodynamicAuditApp() {
     () => getGeniusForensicParagraphs(currentAudit),
     [currentAudit]
   );
+  const currentNormieParagraphs = useMemo(
+    () => getNormieForensicParagraphs(currentAudit),
+    [currentAudit]
+  );
 
   const liveCostFloorScore = Number(currentAudit.invariants?.[1]?.score ?? 0);
   const rawHistoricalSnapshots = useMemo(
@@ -2819,6 +2973,14 @@ function ThermodynamicAuditApp() {
   const showFloatingCornerControls = shouldShowFloatingCornerControls({
     isAnyModalOpen,
     isTutorialOpen,
+    isLandingIdle,
+    isMultiStage,
+    isAuditing,
+    hasActiveHoveredInvariant: Boolean(activeHoveredInvariant)
+  });
+
+  const isLandauerFooterSlidDown = shouldSlideDownLandauerFooter({
+    stackBasketsBelow,
     isLandingIdle,
     isMultiStage,
     isAuditing,
@@ -3186,54 +3348,18 @@ function ThermodynamicAuditApp() {
 
   const formatXLongPost = (auditObj: AuditData, epochOverride?: HistoricalSnapshot | null): string => {
     if (epochOverride) {
-      if (isGeniusMode) {
-        return buildHistoricalEpochGeniusEssayParagraphs(auditObj, epochOverride).join('\n\n');
-      }
-      const snapFloor = epochOverride.invariants['02']?.score ?? 0;
-      const header = `THE TRUTH — thermodynamic audit // ${auditObj.name.toUpperCase()} ($${
-        auditObj.ticker
-      }) [${epochOverride.epochLabel} • ${epochOverride.dateOrHeight}]\nTerminal Grade: ${
-        epochOverride.terminalGrade
-      } (${formatScoreTwoDecimals(epochOverride.totalScore)} / 6.00) • ${
-        auditObj.certainty
-      }\nFrontier Context: ${epochOverride.frontierContext}\n`;
-
-      const body = auditObj.invariants
-        .map((inv, idx) => {
-          const id = inv.id || `0${idx + 1}`;
-          const snapInv = epochOverride.invariants[id];
-          const isVoid = isInvariantVoidUnanchored(id, snapFloor, snapInv?.score, snapInv?.status);
-          const scoreTxt = isVoid
-            ? 'VOID · E=0 UNANCHORED'
-            : `${formatScoreTwoDecimals(typeof snapInv?.score === 'number' ? snapInv.score : 0)}/1.00`;
-          const prose = buildHistoricalEpochInvariantProse(auditObj, epochOverride, id, false);
-          return `[${id} // ${snapInv?.label || inv.title} — ${scoreTxt}]:\n${prose}`;
-        })
-        .join('\n\n');
-
-      return `${header}\n${body}\n\n${
-        epochOverride.normieVerdictSummary || epochOverride.verdictSummary
-      }`;
+      return (
+        isGeniusMode
+          ? buildHistoricalEpochGeniusEssayParagraphs(auditObj, epochOverride)
+          : buildHistoricalEpochNormieEssayParagraphs(auditObj, epochOverride)
+      ).join('\n\n');
     }
 
-    if (isGeniusMode) {
-      return getGeniusForensicParagraphs(auditObj).join('\n\n');
-    }
-
-    const header = `THE TRUTH — thermodynamic audit // ${auditObj.name.toUpperCase()} ($${
-      auditObj.ticker
-    })\nTerminal Grade: ${auditObj.grade} (${formatScore(
-      auditObj.totalScore
-    )} / 6.0) • ${auditObj.certainty}\nArchitecture: ${auditObj.architecture}\n`;
-
-    const body = auditObj.invariants
-      .map(
-        (inv) =>
-          `[${inv.id} // ${inv.title} — ${formatScore(inv.score)}/1.0]:\n${inv.paragraph}`
-      )
-      .join('\n\n');
-
-    return `${header}\n${body}\n\n${auditObj.conclusion}`;
+    return (
+      isGeniusMode
+        ? getGeniusForensicParagraphs(auditObj)
+        : getNormieForensicParagraphs(auditObj)
+    ).join('\n\n');
   };
 
   const formatSyncInvariantComparison = (invId: string): string => {
@@ -3742,14 +3868,14 @@ function ThermodynamicAuditApp() {
           effectiveTimelineYear !== 'PRESENT'
             ? projectAuditAtYear(builtAudit, effectiveTimelineYear) || builtAudit
             : builtAudit;
-        return {
+        return canonicalizeAuditsCollection({
           ...prev,
           [cleanTicker]: attachHistoricalAuditToBaseline(
             localExisting,
             incomingForYear,
             effectiveTimelineYear
           )
-        };
+        });
       });
       if (!projectAuditAtYear(mergedForArchive, effectiveTimelineYear)) {
         setTimelineYear(resolveEarliestTimelineStopForAsset(cleanTicker, mergedForArchive));
@@ -3929,6 +4055,15 @@ function ThermodynamicAuditApp() {
         : targetAudit.consensusFamily;
 
     const activeHorizon = getHistoricalAuditHorizon(timelineYear);
+    const nextScores = nextInvariants.map((item) => Number(item.score) || 0);
+    const nextConclusion = synchronizeConclusionProseWithBubble(targetAudit.conclusion || '', {
+      ticker: targetAudit.ticker,
+      name: targetAudit.name,
+      certainty: targetAudit.certainty,
+      totalScore: nextTotal,
+      grade: nextGrade,
+      scores: nextScores
+    });
     const baseParas = [...getGeniusForensicParagraphs(targetAudit)];
     if (baseParas.length === 6) {
       if (invIdx >= 0 && invIdx <= 5) {
@@ -3949,17 +4084,14 @@ function ThermodynamicAuditApp() {
           }
         );
       }
-      if (Math.abs(nextTotal - prevTotal) > 0.001) {
-        baseParas[5] = targetAudit.usesSecretTemplate
-          ? `${baseParas[5]} (Recalibrated total: ${formatScore(nextTotal)} / 6.00 — Grade ${nextGrade}.)`
-          : `Evaluating these findings through the GRADE evidence certainty framework yields a ${
-              targetAudit.certainty || 'HIGH CERTAINTY'
-            } rating across all six physical invariants (${nextInvariants
-              .map((i) => `${i.id}: ${formatScore(i.score)}`)
-              .join(', ')}), resulting in a recalibrated score of ${formatScore(
-              nextTotal
-            )} out of 6.00 and a compliance grade of ${nextGrade}.`;
-      }
+      baseParas[5] = synchronizeConclusionProseWithBubble(baseParas[5], {
+        ticker: targetAudit.ticker,
+        name: targetAudit.name,
+        certainty: targetAudit.certainty,
+        totalScore: nextTotal,
+        grade: nextGrade,
+        scores: nextScores
+      });
     }
 
     const mergedSources = [...sources, ...(targetAudit.freshSources || [])].filter(
@@ -3970,6 +4102,7 @@ function ThermodynamicAuditApp() {
       ...targetAudit,
       consensusFamily: nextFamily,
       invariants: nextInvariants,
+      conclusion: nextConclusion,
       totalScore: nextTotal,
       grade: nextGrade,
       geniusParagraphs: baseParas.length === 6 ? baseParas : targetAudit.geniusParagraphs,
@@ -3987,14 +4120,16 @@ function ThermodynamicAuditApp() {
       timelineYear
     );
 
-    setAudits((prev) => ({
-      ...prev,
-      [targetAudit.ticker]: attachHistoricalAuditToBaseline(
-        prev[targetAudit.ticker] || targetAudit,
-        updatedEpochAudit,
-        timelineYear
-      )
-    }));
+    setAudits((prev) =>
+      canonicalizeAuditsCollection({
+        ...prev,
+        [targetAudit.ticker]: attachHistoricalAuditToBaseline(
+          prev[targetAudit.ticker] || targetAudit,
+          updatedEpochAudit,
+          timelineYear
+        )
+      })
+    );
     void syncBasketLiveGains();
     return {
       updatedAudit: mergedRootAudit,
@@ -5337,144 +5472,54 @@ function ThermodynamicAuditApp() {
     };
   }, []);
 
-  const desktopSidebarsNode = useMemo(
+  const passedSidebarInnerNode = useMemo(
     () => (
       <>
-        <aside
-          data-tutorial-id="passed-sidebar"
-          style={{
-            ...(displayMetrics.sidebarWidthPx ? { width: `${displayMetrics.sidebarWidthPx}px` } : {}),
-            contain: 'layout style'
-          }}
-          className="hidden md:flex md:absolute md:left-3 lg:left-4 xl:left-6 md:top-[152px] lg:top-[126px] md:w-[176px] lg:w-[212px] xl:w-[250px] md:max-h-[calc(100vh-232px)] lg:max-h-[calc(100vh-204px)] z-30 rounded-3xl bg-[#121418]/[0.92] border border-white/[0.06] p-3 lg:p-3.5 xl:p-4 flex-col items-center shadow-[0_14px_36px_rgba(0,0,0,0.5)]"
+        <div className="w-full shrink-0 flex items-center justify-between pb-2.5 border-b border-white/[0.06] font-mono text-[10px] uppercase tracking-widest">
+          <span className="flex items-center gap-1.5 text-[#49EACB] font-semibold">
+            <span className="w-2 h-2 rounded-full bg-[#49EACB] shadow-[0_0_8px_#49EACB]" />
+            <span>Passed // E &gt; 0</span>
+          </span>
+          <span className="text-neutral-500 hidden xl:inline">{passedTickers.length} Harmonic</span>
+          <span className="text-neutral-500 xl:hidden">{passedTickers.length}</span>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setIsGainsModalOpen(true)}
+          title="Open Live Thermodynamic Gains & Cohort Divergence Chart"
+          className="w-full shrink-0 py-1.5 mb-1 border-b border-white/[0.05] flex items-center justify-between gap-1 font-mono text-[9.5px] text-[#49EACB]/85 hover:text-[#49EACB] transition-colors text-left cursor-pointer group"
         >
-          <div className="w-full shrink-0 flex items-center justify-between pb-2.5 border-b border-white/[0.06] font-mono text-[10px] uppercase tracking-widest">
-            <span className="flex items-center gap-1.5 text-[#49EACB] font-semibold">
-              <span className="w-2 h-2 rounded-full bg-[#49EACB] shadow-[0_0_8px_#49EACB]" />
-              <span>Passed // E &gt; 0</span>
-            </span>
-            <span className="text-neutral-500 hidden xl:inline">{passedTickers.length} Harmonic</span>
-            <span className="text-neutral-500 xl:hidden">{passedTickers.length}</span>
+          <span className="truncate group-hover:underline underline-offset-2 font-semibold tabular-nums">
+            {formatPctSigned(basketGainsSummary.passCycleAvg)}
+          </span>
+          <span className="shrink-0 opacity-75 group-hover:translate-x-0.5 transition-transform">
+            →
+          </span>
+        </button>
+
+        <div className="-mx-2.5 w-[calc(100%+20px)] overflow-y-auto no-scrollbar px-3.5 py-3.5 xl:py-4 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-center gap-2 lg:gap-3 xl:gap-3.5">
+            {corePassedTickers.map((tk, idx) => (
+              <HarmonicProjectBubble
+                key={tk}
+                item={displayAudits[tk]}
+                isSelected={activeKey === tk}
+                isPinnedItem={pinnedStageSet.has(tk)}
+                onSelectTicker={stableSelectTicker}
+                onTogglePin={stableTogglePin}
+                seedIndex={idx}
+                sizePx={displayMetrics.sidebarBubbleSizePx}
+              />
+            ))}
           </div>
-
-          <button
-            type="button"
-            onClick={() => setIsGainsModalOpen(true)}
-            title="Open Live Thermodynamic Gains & Cohort Divergence Chart"
-            className="w-full shrink-0 py-1.5 mb-1 border-b border-white/[0.05] flex items-center justify-between gap-1 font-mono text-[9.5px] text-[#49EACB]/85 hover:text-[#49EACB] transition-colors text-left cursor-pointer group"
-          >
-            <span className="truncate group-hover:underline underline-offset-2 font-semibold tabular-nums">
-              {formatPctSigned(basketGainsSummary.passCycleAvg)}
-            </span>
-            <span className="shrink-0 opacity-75 group-hover:translate-x-0.5 transition-transform">
-              →
-            </span>
-          </button>
-
-          <div className="-mx-2.5 w-[calc(100%+20px)] overflow-y-auto no-scrollbar px-3.5 py-3.5 xl:py-4 space-y-2.5">
-            <div className="flex flex-wrap items-center justify-center gap-2 lg:gap-3 xl:gap-3.5">
-              {corePassedTickers.map((tk, idx) => (
-                <HarmonicProjectBubble
-                  key={tk}
-                  item={displayAudits[tk]}
-                  isSelected={activeKey === tk}
-                  isPinnedItem={pinnedStageSet.has(tk)}
-                  onSelectTicker={stableSelectTicker}
-                  onTogglePin={stableTogglePin}
-                  seedIndex={idx}
-                  sizePx={displayMetrics.sidebarBubbleSizePx}
-                />
-              ))}
-            </div>
-            {ecosystemPassedTickers.length > 0 && (
-              <div className="pt-2 border-t border-white/[0.06] space-y-2">
-                <div className="font-mono text-[9px] uppercase tracking-widest text-indigo-300/80 text-center">
-                  Ecosystem / Overlays ({ecosystemPassedTickers.length})
-                </div>
-                <div className="flex flex-wrap items-center justify-center gap-2 lg:gap-3">
-                  {ecosystemPassedTickers.map((tk, idx) => (
-                    <HarmonicProjectBubble
-                      key={tk}
-                      item={displayAudits[tk]}
-                      isSelected={activeKey === tk}
-                      isPinnedItem={pinnedStageSet.has(tk)}
-                      onSelectTicker={stableSelectTicker}
-                      onTogglePin={stableTogglePin}
-                      seedIndex={idx + 30}
-                      sizePx={displayMetrics.sidebarBubbleSizePx}
-                    />
-                  ))}
-                </div>
+          {ecosystemPassedTickers.length > 0 && (
+            <div className="pt-2 border-t border-white/[0.06] space-y-2">
+              <div className="font-mono text-[9px] uppercase tracking-widest text-indigo-300/80 text-center">
+                Ecosystem / Overlays ({ecosystemPassedTickers.length})
               </div>
-            )}
-            {sandboxPassedTickers.length > 0 && (
-              <div
-                data-testid="passed-builder-sandbox-section"
-                className="pt-2 border-t border-amber-400/20 space-y-2"
-              >
-                <div className="font-mono text-[9px] uppercase tracking-widest text-amber-300/90 text-center flex items-center justify-center gap-1">
-                  <FlaskConical className="w-2.5 h-2.5 shrink-0" />
-                  <span>Builder Sandbox ({sandboxPassedTickers.length})</span>
-                </div>
-                <div className="flex flex-wrap items-center justify-center gap-2 lg:gap-3">
-                  {sandboxPassedTickers.map((tk, idx) => (
-                    <HarmonicProjectBubble
-                      key={tk}
-                      item={displayAudits[tk]}
-                      isSelected={activeKey === tk}
-                      isPinnedItem={pinnedStageSet.has(tk)}
-                      onSelectTicker={stableSelectTicker}
-                      onTogglePin={stableTogglePin}
-                      seedIndex={idx + 42}
-                      sizePx={displayMetrics.sidebarBubbleSizePx}
-                    />
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        </aside>
-
-        <aside
-          data-tutorial-id="failed-sidebar"
-          style={{
-            ...(displayMetrics.sidebarWidthPx ? { width: `${displayMetrics.sidebarWidthPx}px` } : {}),
-            contain: 'layout style'
-          }}
-          className="hidden md:flex md:absolute md:right-3 lg:right-4 xl:right-6 md:top-[152px] lg:top-[126px] md:w-[176px] lg:w-[212px] xl:w-[250px] md:max-h-[calc(100vh-232px)] lg:max-h-[calc(100vh-204px)] z-30 rounded-3xl bg-[#121418]/[0.92] border border-white/[0.06] p-3 lg:p-3.5 xl:p-4 flex-col items-center shadow-[0_14px_36px_rgba(0,0,0,0.5)]"
-        >
-          <div className="w-full shrink-0 flex items-center justify-between pb-2.5 border-b border-white/[0.06] font-mono text-[10px] uppercase tracking-widest">
-            <span className="flex items-center gap-1.5 text-[#EF4444] font-semibold">
-              <span className="w-2 h-2 rounded-full bg-[#EF4444] shadow-[0_0_8px_#EF4444]" />
-              <span>Failed // E = 0</span>
-            </span>
-            <span className="text-neutral-500 hidden xl:inline">{failedTickers.length} Flatlined</span>
-            <span className="text-neutral-500 xl:hidden">{failedTickers.length}</span>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setIsGainsModalOpen(true)}
-            title="Open Live Thermodynamic Gains & Cohort Divergence Chart"
-            className="w-full shrink-0 py-1.5 mb-1 border-b border-white/[0.05] flex items-center justify-between gap-1 font-mono text-[9.5px] text-[#EF4444]/85 hover:text-[#EF4444] transition-colors text-left cursor-pointer group"
-          >
-            <span className="truncate group-hover:underline underline-offset-2 font-semibold tabular-nums">
-              {formatPctSigned(basketGainsSummary.failCycleAvg)}
-            </span>
-            <span className="shrink-0 opacity-75 group-hover:translate-x-0.5 transition-transform">
-              →
-            </span>
-          </button>
-
-          <div className="-mx-2.5 w-[calc(100%+20px)] overflow-y-auto no-scrollbar px-3.5 py-3.5 xl:py-4 space-y-2.5">
-            {failedTickers.length === 0 && (
-              <div className="py-2.5 px-1 text-center font-mono text-[9.5px] leading-relaxed text-neutral-500">
-                Zero E = 0 assets in {timelineYear} &middot; Pre-Aug 15, 1971 Severance
-              </div>
-            )}
-            {coreFailedTickers.length > 0 && (
-              <div className="flex flex-wrap items-center justify-center gap-2 lg:gap-3 xl:gap-3.5">
-                {coreFailedTickers.map((tk, idx) => (
+              <div className="flex flex-wrap items-center justify-center gap-2 lg:gap-3">
+                {ecosystemPassedTickers.map((tk, idx) => (
                   <HarmonicProjectBubble
                     key={tk}
                     item={displayAudits[tk]}
@@ -5482,81 +5527,166 @@ function ThermodynamicAuditApp() {
                     isPinnedItem={pinnedStageSet.has(tk)}
                     onSelectTicker={stableSelectTicker}
                     onTogglePin={stableTogglePin}
-                    seedIndex={idx + 50}
+                    seedIndex={idx + 30}
                     sizePx={displayMetrics.sidebarBubbleSizePx}
                   />
                 ))}
               </div>
-            )}
-            {ecosystemFailedTickers.length > 0 && (
-              <div
-                className={`${
-                  coreFailedTickers.length > 0 ? 'pt-2 border-t border-white/[0.06] ' : ''
-                }space-y-2`}
-              >
-                <div className="font-mono text-[9px] uppercase tracking-widest text-indigo-300/80 text-center">
-                  Ecosystem / Overlays ({ecosystemFailedTickers.length})
-                </div>
-                <div className="flex flex-wrap items-center justify-center gap-2 lg:gap-3">
-                  {ecosystemFailedTickers.map((tk, idx) => (
-                    <HarmonicProjectBubble
-                      key={tk}
-                      item={displayAudits[tk]}
-                      isSelected={activeKey === tk}
-                      isPinnedItem={pinnedStageSet.has(tk)}
-                      onSelectTicker={stableSelectTicker}
-                      onTogglePin={stableTogglePin}
-                      seedIndex={idx + 80}
-                      sizePx={displayMetrics.sidebarBubbleSizePx}
-                    />
-                  ))}
-                </div>
+            </div>
+          )}
+          {sandboxPassedTickers.length > 0 && (
+            <div
+              data-testid="passed-builder-sandbox-section"
+              className="pt-2 border-t border-amber-400/20 space-y-2"
+            >
+              <div className="font-mono text-[9px] uppercase tracking-widest text-amber-300/90 text-center flex items-center justify-center gap-1">
+                <FlaskConical className="w-2.5 h-2.5 shrink-0" />
+                <span>Builder Sandbox ({sandboxPassedTickers.length})</span>
               </div>
-            )}
-            {sandboxFailedTickers.length > 0 && (
-              <div
-                data-testid="failed-builder-sandbox-section"
-                className={`${
-                  coreFailedTickers.length > 0 || ecosystemFailedTickers.length > 0
-                    ? 'pt-2 border-t border-amber-400/20 '
-                    : ''
-                }space-y-2`}
-              >
-                <div className="font-mono text-[9px] uppercase tracking-widest text-amber-300/90 text-center flex items-center justify-center gap-1">
-                  <FlaskConical className="w-2.5 h-2.5 shrink-0" />
-                  <span>Builder Sandbox ({sandboxFailedTickers.length})</span>
-                </div>
-                <div className="flex flex-wrap items-center justify-center gap-2 lg:gap-3">
-                  {sandboxFailedTickers.map((tk, idx) => (
-                    <HarmonicProjectBubble
-                      key={tk}
-                      item={displayAudits[tk]}
-                      isSelected={activeKey === tk}
-                      isPinnedItem={pinnedStageSet.has(tk)}
-                      onSelectTicker={stableSelectTicker}
-                      onTogglePin={stableTogglePin}
-                      seedIndex={idx + 92}
-                      sizePx={displayMetrics.sidebarBubbleSizePx}
-                    />
-                  ))}
-                </div>
+              <div className="flex flex-wrap items-center justify-center gap-2 lg:gap-3">
+                {sandboxPassedTickers.map((tk, idx) => (
+                  <HarmonicProjectBubble
+                    key={tk}
+                    item={displayAudits[tk]}
+                    isSelected={activeKey === tk}
+                    isPinnedItem={pinnedStageSet.has(tk)}
+                    onSelectTicker={stableSelectTicker}
+                    onTogglePin={stableTogglePin}
+                    seedIndex={idx + 42}
+                    sizePx={displayMetrics.sidebarBubbleSizePx}
+                  />
+                ))}
               </div>
-            )}
-          </div>
-        </aside>
+            </div>
+          )}
+        </div>
       </>
     ),
     [
-      displayMetrics.sidebarWidthPx,
       displayMetrics.sidebarBubbleSizePx,
       passedTickers.length,
-      failedTickers.length,
-      timelineYear,
       basketGainsSummary.passCycleAvg,
-      basketGainsSummary.failCycleAvg,
       corePassedTickers,
       ecosystemPassedTickers,
       sandboxPassedTickers,
+      displayAudits,
+      activeKey,
+      pinnedStageSet,
+      stableSelectTicker,
+      stableTogglePin
+    ]
+  );
+
+  const failedSidebarInnerNode = useMemo(
+    () => (
+      <>
+        <div className="w-full shrink-0 flex items-center justify-between pb-2.5 border-b border-white/[0.06] font-mono text-[10px] uppercase tracking-widest">
+          <span className="flex items-center gap-1.5 text-[#EF4444] font-semibold">
+            <span className="w-2 h-2 rounded-full bg-[#EF4444] shadow-[0_0_8px_#EF4444]" />
+            <span>Failed // E = 0</span>
+          </span>
+          <span className="text-neutral-500 hidden xl:inline">{failedTickers.length} Flatlined</span>
+          <span className="text-neutral-500 xl:hidden">{failedTickers.length}</span>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setIsGainsModalOpen(true)}
+          title="Open Live Thermodynamic Gains & Cohort Divergence Chart"
+          className="w-full shrink-0 py-1.5 mb-1 border-b border-white/[0.05] flex items-center justify-between gap-1 font-mono text-[9.5px] text-[#EF4444]/85 hover:text-[#EF4444] transition-colors text-left cursor-pointer group"
+        >
+          <span className="truncate group-hover:underline underline-offset-2 font-semibold tabular-nums">
+            {formatPctSigned(basketGainsSummary.failCycleAvg)}
+          </span>
+          <span className="shrink-0 opacity-75 group-hover:translate-x-0.5 transition-transform">
+            →
+          </span>
+        </button>
+
+        <div className="-mx-2.5 w-[calc(100%+20px)] overflow-y-auto no-scrollbar px-3.5 py-3.5 xl:py-4 space-y-2.5">
+          {failedTickers.length === 0 && (
+            <div className="py-2.5 px-1 text-center font-mono text-[9.5px] leading-relaxed text-neutral-500">
+              Zero E = 0 assets in {timelineYear} &middot; Pre-Aug 15, 1971 Severance
+            </div>
+          )}
+          {coreFailedTickers.length > 0 && (
+            <div className="flex flex-wrap items-center justify-center gap-2 lg:gap-3 xl:gap-3.5">
+              {coreFailedTickers.map((tk, idx) => (
+                <HarmonicProjectBubble
+                  key={tk}
+                  item={displayAudits[tk]}
+                  isSelected={activeKey === tk}
+                  isPinnedItem={pinnedStageSet.has(tk)}
+                  onSelectTicker={stableSelectTicker}
+                  onTogglePin={stableTogglePin}
+                  seedIndex={idx + 50}
+                  sizePx={displayMetrics.sidebarBubbleSizePx}
+                />
+              ))}
+            </div>
+          )}
+          {ecosystemFailedTickers.length > 0 && (
+            <div
+              className={`${
+                coreFailedTickers.length > 0 ? 'pt-2 border-t border-white/[0.06] ' : ''
+              }space-y-2`}
+            >
+              <div className="font-mono text-[9px] uppercase tracking-widest text-indigo-300/80 text-center">
+                Ecosystem / Overlays ({ecosystemFailedTickers.length})
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-2 lg:gap-3">
+                {ecosystemFailedTickers.map((tk, idx) => (
+                  <HarmonicProjectBubble
+                    key={tk}
+                    item={displayAudits[tk]}
+                    isSelected={activeKey === tk}
+                    isPinnedItem={pinnedStageSet.has(tk)}
+                    onSelectTicker={stableSelectTicker}
+                    onTogglePin={stableTogglePin}
+                    seedIndex={idx + 80}
+                    sizePx={displayMetrics.sidebarBubbleSizePx}
+                  />
+                ))}
+              </div>
+            </div>
+          )}
+          {sandboxFailedTickers.length > 0 && (
+            <div
+              data-testid="failed-builder-sandbox-section"
+              className={`${
+                coreFailedTickers.length > 0 || ecosystemFailedTickers.length > 0
+                  ? 'pt-2 border-t border-amber-400/20 '
+                  : ''
+              }space-y-2`}
+            >
+              <div className="font-mono text-[9px] uppercase tracking-widest text-amber-300/90 text-center flex items-center justify-center gap-1">
+                <FlaskConical className="w-2.5 h-2.5 shrink-0" />
+                <span>Builder Sandbox ({sandboxFailedTickers.length})</span>
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-2 lg:gap-3">
+                {sandboxFailedTickers.map((tk, idx) => (
+                  <HarmonicProjectBubble
+                    key={tk}
+                    item={displayAudits[tk]}
+                    isSelected={activeKey === tk}
+                    isPinnedItem={pinnedStageSet.has(tk)}
+                    onSelectTicker={stableSelectTicker}
+                    onTogglePin={stableTogglePin}
+                    seedIndex={idx + 92}
+                    sizePx={displayMetrics.sidebarBubbleSizePx}
+                  />
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      </>
+    ),
+    [
+      displayMetrics.sidebarBubbleSizePx,
+      failedTickers.length,
+      timelineYear,
+      basketGainsSummary.failCycleAvg,
       coreFailedTickers,
       ecosystemFailedTickers,
       sandboxFailedTickers,
@@ -5565,6 +5695,57 @@ function ThermodynamicAuditApp() {
       pinnedStageSet,
       stableSelectTicker,
       stableTogglePin
+    ]
+  );
+
+  const desktopSidebarsNode = useMemo(
+    () => (
+      <>
+        <aside
+          ref={passedSidebarRef}
+          data-tutorial-id="passed-sidebar"
+          style={{
+            ...(displayMetrics.sidebarWidthPx ? { width: `${displayMetrics.sidebarWidthPx}px` } : {}),
+            ...(isMultiStage && compareSidebarMaxHeightPx
+              ? { maxHeight: `${compareSidebarMaxHeightPx}px` }
+              : {}),
+            contain: 'layout style'
+          }}
+          className={`hidden md:flex md:absolute md:left-3 lg:left-4 xl:left-6 md:top-[152px] lg:top-[126px] md:w-[176px] lg:w-[212px] xl:w-[250px] ${
+            isMultiStage
+              ? 'md:max-h-[calc(100vh-278px)] lg:max-h-[calc(100vh-252px)]'
+              : 'md:max-h-[calc(100vh-232px)] lg:max-h-[calc(100vh-204px)]'
+          } z-30 rounded-3xl bg-[#121418]/[0.92] border border-white/[0.06] p-3 lg:p-3.5 xl:p-4 flex-col items-center shadow-[0_14px_36px_rgba(0,0,0,0.5)]`}
+        >
+          {passedSidebarInnerNode}
+        </aside>
+
+        <aside
+          ref={failedSidebarRef}
+          data-tutorial-id="failed-sidebar"
+          style={{
+            ...(displayMetrics.sidebarWidthPx ? { width: `${displayMetrics.sidebarWidthPx}px` } : {}),
+            ...(isMultiStage && compareSidebarMaxHeightPx
+              ? { maxHeight: `${compareSidebarMaxHeightPx}px` }
+              : {}),
+            contain: 'layout style'
+          }}
+          className={`hidden md:flex md:absolute md:right-3 lg:right-4 xl:right-6 md:top-[152px] lg:top-[126px] md:w-[176px] lg:w-[212px] xl:w-[250px] ${
+            isMultiStage
+              ? 'md:max-h-[calc(100vh-278px)] lg:max-h-[calc(100vh-252px)]'
+              : 'md:max-h-[calc(100vh-232px)] lg:max-h-[calc(100vh-204px)]'
+          } z-30 rounded-3xl bg-[#121418]/[0.92] border border-white/[0.06] p-3 lg:p-3.5 xl:p-4 flex-col items-center shadow-[0_14px_36px_rgba(0,0,0,0.5)]`}
+        >
+          {failedSidebarInnerNode}
+        </aside>
+      </>
+    ),
+    [
+      isMultiStage,
+      compareSidebarMaxHeightPx,
+      displayMetrics.sidebarWidthPx,
+      passedSidebarInnerNode,
+      failedSidebarInnerNode
     ]
   );
 
@@ -5994,7 +6175,12 @@ function ThermodynamicAuditApp() {
             {hasActiveAudit && (
               <button
                 type="button"
-                onClick={() => copyTextToClipboard(formatXLongPost(currentAudit), 'header-x')}
+                onClick={() =>
+                  copyTextToClipboard(
+                    formatXLongPost(currentAudit, !isFinalLiveEpoch ? activeEpochSnapshot : null),
+                    'header-x'
+                  )
+                }
                 className="animate-card-fade color-glide h-8 px-3 rounded-full font-mono text-[11px] font-semibold flex items-center gap-1.5 shadow-sm hover:brightness-110"
                 style={{
                   backgroundColor: accent.softBg,
@@ -6564,7 +6750,7 @@ function ThermodynamicAuditApp() {
          ===================================================================== */}
       <main
         style={{
-          ...(!stackBasketsBelow && displayMetrics.mainHorizontalPadPx
+          ...(!stackBasketsBelow && !isMultiStage && displayMetrics.mainHorizontalPadPx
             ? {
                 paddingLeft: `${displayMetrics.mainHorizontalPadPx}px`,
                 paddingRight: `${displayMetrics.mainHorizontalPadPx}px`
@@ -6580,9 +6766,7 @@ function ThermodynamicAuditApp() {
           stackBasketsBelow
             ? 'px-4 sm:px-6 pb-3 sm:pb-4'
             : isMultiStage
-            ? `px-4 md:pl-[196px] md:pr-[196px] lg:pl-[244px] lg:pr-[244px] xl:pl-[290px] xl:pr-[290px] ${
-                expandedSyncInvId ? 'pb-4 md:pb-20' : 'pb-4 md:pb-14'
-              }`
+            ? `px-0 ${expandedSyncInvId ? 'pb-4 md:pb-24' : 'pb-4 md:pb-14'}`
             : viewportMetrics.height < 680
             ? 'px-4 md:pl-[196px] md:pr-[196px] lg:pl-[244px] lg:pr-[244px] xl:pl-[290px] xl:pr-[290px] pb-4 md:pb-16'
             : 'px-4 md:pl-[196px] md:pr-[196px] lg:pl-[244px] lg:pr-[244px] xl:pl-[290px] xl:pr-[290px] pb-1 md:pb-0'
@@ -6646,10 +6830,27 @@ function ThermodynamicAuditApp() {
               orientationMode: pinOrientationMode
             });
             const scaledArenaHeight = Math.round(layout.height * responsiveScale);
+            const fullCompareAvailableWidth = computeSyncBreakdownAvailableWidth({
+              viewportWidth:
+                !stackBasketsBelow && syncMainClientWidth
+                  ? syncMainClientWidth
+                  : viewportMetrics.width,
+              stackBasketsBelow
+            });
             const syncInvariantGrid = computeSyncInvariantGridLayout({
-              availableWidth: effectiveWrapWidth,
+              availableWidth: fullCompareAvailableWidth,
               count
             });
+            const multiCenterPadStyle =
+              !stackBasketsBelow && displayMetrics.mainHorizontalPadPx
+                ? {
+                    paddingLeft: `${displayMetrics.mainHorizontalPadPx}px`,
+                    paddingRight: `${displayMetrics.mainHorizontalPadPx}px`
+                  }
+                : undefined;
+            const multiCenterPadClass = stackBasketsBelow
+              ? ''
+              : 'px-4 md:pl-[196px] md:pr-[196px] lg:pl-[244px] lg:pr-[244px] xl:pl-[290px] xl:pr-[290px]';
             const effectiveHoveredInv = hoveredInvId || expandedSyncInvId || modalInvId;
             const isConstellationOrbitsOpen = expandAllOrbits || Boolean(expandedSyncInvId);
             const showCollapsedDeltas = !expandAllOrbits && !effectiveHoveredInv;
@@ -6658,13 +6859,20 @@ function ThermodynamicAuditApp() {
               typeof window === 'undefined' ||
               !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
+            const baseSyncTopGapPx = isCompactHeight ? 10 : 12;
+
             return (
               <div
                 key="multi-stage"
-                className={`animate-stage-enter w-full flex flex-col items-center ${
-                  isCompactHeight ? 'gap-2 md:gap-2.5' : 'gap-2.5 md:gap-3'
-                }`}
+                className="animate-stage-enter w-full flex flex-col items-center"
               >
+                <div
+                  ref={upperArenaWrapRef}
+                  style={multiCenterPadStyle}
+                  className={`w-full ${multiCenterPadClass} flex flex-col items-center ${
+                    isCompactHeight ? 'gap-2 md:gap-2.5' : 'gap-2.5 md:gap-3'
+                  }`}
+                >
                 <div
                   data-tutorial-id="pin-compare"
                   className={`w-full max-w-5xl rounded-2xl bg-[#121418]/90 border border-white/10 px-3.5 ${
@@ -6754,6 +6962,7 @@ function ThermodynamicAuditApp() {
                 <div
                   ref={constellationMeasureRef}
                   data-orientation-mode={pinOrientationMode}
+                  data-target-height={scaledArenaHeight}
                   onDragStart={(e) => e.preventDefault()}
                   className="w-full flex justify-center transition-[height] duration-500 ease-out"
                   style={{
@@ -7090,25 +7299,33 @@ function ThermodynamicAuditApp() {
                     })}
                   </div>
                 </div>
+                </div>
 
-                {/* Synchronized Cross-Bubble Invariant Matrix Bar */}
+                {/* Synchronized Cross-Bubble Invariant Matrix Bar (safely below baskets on desktop) */}
                 <div
                   ref={syncComparisonAnchorRef}
-                  className="w-full space-y-2.5 md:space-y-3 scroll-mt-4 pt-0.5"
-                  style={{ maxWidth: `${syncInvariantGrid.containerMaxWidthPx}px` }}
+                  style={{
+                    marginTop: `${
+                      baseSyncTopGapPx + (!stackBasketsBelow ? syncSidebarClearancePx : 0)
+                    }px`
+                  }}
+                  className={`w-full ${
+                    stackBasketsBelow ? '' : 'px-4 md:px-3 lg:px-4 xl:px-6'
+                  } flex flex-col items-center scroll-mt-4 scroll-mb-20 pt-0.5`}
                 >
                   <div
+                    ref={syncBarRowRef}
                     onMouseLeave={() => {
                       setHoveredInvId(expandedSyncInvId || null);
                     }}
-                    className="flex flex-col items-center gap-1.5 text-center"
+                    className="w-full flex flex-col items-center gap-1.5 text-center"
                   >
                     <span className="font-mono text-[10px] uppercase tracking-widest text-neutral-500 w-full text-center">
                       Sync Invariant:
                     </span>
                     <div
                       data-testid="sync-invariant-row"
-                      className="w-full flex flex-nowrap md:flex-wrap items-center justify-center gap-1 md:gap-1.5"
+                      className="w-full flex flex-nowrap items-center justify-center gap-1 md:gap-1.5 lg:gap-2"
                     >
                       {DEFAULT_SHORT_NAMES.map((sName, idx) => {
                         const idStr = `0${idx + 1}`;
@@ -7134,7 +7351,7 @@ function ThermodynamicAuditApp() {
                                 ? `Click to collapse ${sName} pinned comparison`
                                 : `Click to pin ${sName} comparison below`
                             }
-                            className={`color-glide flex-1 basis-0 min-w-0 max-w-[54px] md:flex-none md:basis-auto md:max-w-none px-1 sm:px-2 md:px-2.5 py-1 rounded-full font-mono text-[10px] md:text-[10.5px] inline-flex items-center justify-center gap-0.5 md:gap-1 whitespace-nowrap ${
+                            className={`color-glide flex-1 basis-0 min-w-0 max-w-[54px] md:flex-none md:basis-auto md:max-w-none md:shrink-0 px-1 sm:px-2 md:px-2 lg:px-3 xl:px-3.5 py-1 rounded-full font-mono text-[10px] lg:text-[10.5px] xl:text-[11px] inline-flex items-center justify-center gap-0.5 md:gap-1 xl:gap-1.5 whitespace-nowrap ${
                               isExpanded || isHov
                                 ? 'font-bold'
                                 : 'bg-[#121418] text-neutral-400 hover:text-white border border-white/[0.08]'
@@ -7159,7 +7376,7 @@ function ThermodynamicAuditApp() {
                             <span>{idStr}</span>
                             <span className="hidden md:inline">{sName}</span>
                             <ChevronDown
-                              className={`w-2.5 h-2.5 md:w-3 md:h-3 shrink-0 transition-transform duration-300 ${
+                              className={`w-2.5 h-2.5 lg:w-3 lg:h-3 shrink-0 transition-transform duration-300 ${
                                 isExpanded
                                   ? 'rotate-180 opacity-100'
                                   : isHov
@@ -7182,10 +7399,13 @@ function ThermodynamicAuditApp() {
                       const copyKey = `sync-full-${expandedSyncInvId}`;
 
                       return (
-                        <div
-                          key={`sync-expanded-${expandedSyncInvId}`}
-                          className="animate-sync-expand-down rounded-3xl bg-[#121418]/[0.96] border border-[#49EACB]/30 p-4 sm:p-5 space-y-4 shadow-[0_22px_55px_rgba(0,0,0,0.72)]"
-                        >
+                        <div className="w-full mt-3 flex justify-center">
+                          <div
+                            key={`sync-expanded-${expandedSyncInvId}`}
+                            data-testid="sync-expanded-breakdown"
+                            style={{ maxWidth: `${syncInvariantGrid.containerMaxWidthPx}px` }}
+                            className="animate-sync-expand-down w-full rounded-3xl bg-[#121418]/[0.96] border border-[#49EACB]/30 p-4 sm:p-5 space-y-4 shadow-[0_22px_55px_rgba(0,0,0,0.72)]"
+                          >
                           <div className="flex flex-wrap items-center justify-between gap-3 pb-3.5 border-b border-white/[0.08]">
                             <div className="flex items-center gap-2.5 min-w-0">
                               <div className="w-9 h-9 rounded-xl bg-[#49EACB]/12 border border-[#49EACB]/35 flex items-center justify-center shrink-0">
@@ -7470,6 +7690,7 @@ function ThermodynamicAuditApp() {
                                 </div>
                               );
                             })}
+                          </div>
                           </div>
                         </div>
                       );
@@ -8176,13 +8397,22 @@ function ThermodynamicAuditApp() {
               ref={bottomDockMeasureRef}
               style={{
                 overflowAnchor: 'none',
+                ...(!stackBasketsBelow && !isAuditing && activeHoveredInvariant
+                  ? {
+                      height: `${measuredSettledDockHeightPx || (isCompactHeight ? 80 : 88)}px`
+                    }
+                  : {}),
                 transform:
                   !stackBasketsBelow && isSplitOpen && !activeHoveredInvariant
                     ? 'translateY(3px)'
                     : 'translateY(0px)'
               }}
-              className={`w-full max-w-3xl flex flex-col items-center shrink-0 transition-transform duration-300 ease-out ${
-                stackBasketsBelow ? 'mt-2 justify-start' : 'mt-auto pt-1 justify-end'
+              className={`w-full max-w-3xl flex flex-col items-center shrink-0 transition-transform duration-200 ease-out ${
+                stackBasketsBelow
+                  ? 'mt-2 justify-start'
+                  : !isAuditing && activeHoveredInvariant
+                  ? 'mt-auto pt-1 justify-start overflow-visible'
+                  : 'mt-auto pt-1 justify-end'
               }`}
             >
               {isAuditing ? (
@@ -8274,11 +8504,13 @@ function ThermodynamicAuditApp() {
                         setModalInvId(activeHoveredInvariant.id);
                       }}
                       className={`animate-card-fade color-glide text-left w-full rounded-2xl bg-[#121418]/[0.96] ${
+                        !stackBasketsBelow ? '-mt-4 ' : ''
+                      }${
                         isCompactHeight
-                          ? 'px-3.5 py-2.5'
+                          ? 'px-3.5 py-2'
                           : viewportMetrics.height < 1040
-                          ? 'px-4 py-3'
-                          : 'p-4'
+                          ? 'px-4 py-2.5'
+                          : 'px-4 py-3'
                       } cursor-pointer shadow-[0_16px_40px_rgba(0,0,0,0.65)] hover:brightness-105`}
                       style={{
                         border: `1px solid ${
@@ -8492,11 +8724,17 @@ function ThermodynamicAuditApp() {
          ===================================================================== */}
       <footer
         data-testid="landauer-footer"
+        data-slid-down={isLandauerFooterSlidDown ? 'true' : 'false'}
+        aria-hidden={isLandauerFooterSlidDown || undefined}
         className={`${
           !stackBasketsBelow
             ? `relative md:fixed md:bottom-0 md:inset-x-0 md:bg-[#0B0C0E]/[0.96] pt-3.5 pb-36 md:pt-0 md:pb-0 ${
                 isCompactHeight ? 'md:h-12' : 'md:h-14'
-              } md:flex md:items-center md:justify-center`
+              } md:flex md:items-center md:justify-center md:transition-[transform,opacity] md:duration-200 md:ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:md:transition-none ${
+                isLandauerFooterSlidDown
+                  ? 'md:translate-y-full md:opacity-0 md:pointer-events-none'
+                  : 'md:translate-y-0 md:opacity-100'
+              }`
             : 'relative pt-3.5 pb-36'
         } z-30 w-full px-3 sm:px-4 lg:px-4 xl:px-6 border-t border-white/[0.05] text-[11px] font-mono text-neutral-500`}
       >
@@ -8589,7 +8827,12 @@ function ThermodynamicAuditApp() {
             {hasActiveAudit && (
               <button
                 type="button"
-                onClick={() => copyTextToClipboard(formatXLongPost(currentAudit), 'header-x')}
+                onClick={() =>
+                  copyTextToClipboard(
+                    formatXLongPost(currentAudit, !isFinalLiveEpoch ? activeEpochSnapshot : null),
+                    'header-x'
+                  )
+                }
                 className="animate-card-fade color-glide w-full h-9 px-2 rounded-full font-mono text-[10.5px] font-semibold flex items-center justify-center gap-1 shadow-sm hover:brightness-110 whitespace-nowrap"
                 style={{
                   backgroundColor: accent.softBg,
@@ -8649,10 +8892,10 @@ function ThermodynamicAuditApp() {
             : 'bottom-[max(0.875rem,calc(env(safe-area-inset-bottom,0px)+0.5rem))] sm:bottom-4'
         } ${
           !stackBasketsBelow ? (isCompactHeight ? 'md:bottom-[6px]' : 'md:bottom-[10px]') : ''
-        } left-3 sm:left-4 xl:left-6 z-40 h-9 px-3.5 rounded-full bg-[#121418]/[0.96] hover:bg-[#191D24] border border-white/12 font-mono text-[11px] font-medium leading-none text-neutral-200 hover:text-white flex items-center justify-center gap-1.5 shadow-[0_10px_28px_rgba(0,0,0,0.65)] transition-[opacity,transform,background-color,border-color,color,box-shadow] duration-200 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#49EACB] ${
+        } left-3 sm:left-4 xl:left-6 z-40 h-9 px-3.5 rounded-full bg-[#121418]/[0.96] hover:bg-[#191D24] border border-white/12 font-mono text-[11px] font-medium leading-none text-neutral-200 hover:text-white flex items-center justify-center gap-1.5 shadow-[0_10px_28px_rgba(0,0,0,0.65)] transition-[opacity,transform,background-color,border-color,color,box-shadow] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#49EACB] ${
           showFloatingCornerControls
             ? 'opacity-100 translate-y-0 pointer-events-auto'
-            : 'opacity-0 translate-y-1.5 pointer-events-none'
+            : 'opacity-0 translate-y-12 pointer-events-none'
         }`}
         title="Launch Interactive Step-by-Step Tutorial"
       >
@@ -8672,10 +8915,10 @@ function ThermodynamicAuditApp() {
             : 'bottom-[max(0.875rem,calc(env(safe-area-inset-bottom,0px)+0.5rem))] sm:bottom-4'
         } ${
           !stackBasketsBelow ? (isCompactHeight ? 'md:bottom-[6px]' : 'md:bottom-[10px]') : ''
-        } right-3 sm:right-4 xl:right-6 z-40 h-9 px-3.5 rounded-full bg-[#121418]/[0.96] hover:bg-[#191D24] border font-mono text-[11px] font-medium leading-none text-neutral-200 hover:text-white flex items-center justify-center gap-1.5 shadow-[0_10px_28px_rgba(0,0,0,0.65)] transition-[opacity,transform,background-color,border-color,color,box-shadow] duration-200 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#49EACB] ${
+        } right-3 sm:right-4 xl:right-6 z-40 h-9 px-3.5 rounded-full bg-[#121418]/[0.96] hover:bg-[#191D24] border font-mono text-[11px] font-medium leading-none text-neutral-200 hover:text-white flex items-center justify-center gap-1.5 shadow-[0_10px_28px_rgba(0,0,0,0.65)] transition-[opacity,transform,background-color,border-color,color,box-shadow] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#49EACB] ${
           showFloatingCornerControls
             ? 'opacity-100 translate-y-0 pointer-events-auto'
-            : 'opacity-0 translate-y-1.5 pointer-events-none'
+            : 'opacity-0 translate-y-12 pointer-events-none'
         }`}
         style={{
           borderColor: accent.border
@@ -8948,7 +9191,7 @@ function ThermodynamicAuditApp() {
             <div
               role="tablist"
               aria-label="Invariant Breakdown Tabs"
-              className="shrink-0 px-3 sm:px-7 py-1.5 sm:py-2.5 bg-[#0E1014] border-b border-white/[0.07] flex flex-nowrap md:flex-wrap items-center justify-between md:justify-start gap-1 overflow-x-auto md:overflow-visible no-scrollbar"
+              className="shrink-0 px-3 sm:px-7 py-1.5 sm:py-2.5 bg-[#0E1014] border-b border-white/[0.07] flex flex-nowrap items-center justify-between sm:justify-start gap-1 sm:gap-1.5 overflow-x-auto no-scrollbar"
             >
               {scorecardRows.map((row) => {
                 const st = getHarmonizedScoreStyle(row.numericScore, scorecardAccent);
@@ -8964,19 +9207,28 @@ function ThermodynamicAuditApp() {
                     aria-label={`${row.id} ${row.shortName} ${
                       row.isVoid ? 'VOID E=0 UNANCHORED' : formatScoreTwoDecimals(row.numericScore)
                     }`}
+                    title={`${row.id} ${row.shortName} — ${
+                      row.isVoid ? 'VOID · E=0' : formatScore(row.numericScore)
+                    }`}
                     onClick={() => {
                       trackDotDiscovery('explore_invariant');
                       setModalViewMode('INVARIANT');
                       setModalInvId(row.id);
                     }}
-                    className={`px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-full font-mono text-[10px] sm:text-[11px] transition flex items-center gap-0.5 sm:gap-1 shrink-0 whitespace-nowrap tabular-nums ${
+                    className={`px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full font-mono text-[10px] sm:text-[11px] transition-colors duration-150 flex items-center gap-1 sm:gap-1.5 shrink-0 whitespace-nowrap tabular-nums ${
                       isSelectedTab
                         ? 'bg-[#191D25] text-white font-bold border border-white/20 shadow-sm'
-                        : 'bg-[#0B0C0E] text-neutral-400 hover:text-neutral-200 border border-white/[0.06]'
+                        : 'bg-[#0B0C0E] text-neutral-400 hover:text-neutral-200 hover:border-white/[0.14] border border-white/[0.06]'
                     }`}
                   >
                     <span style={{ color: tabColor }}>{row.id}</span>
-                    <span className="hidden md:inline">{row.shortName}</span>
+                    {isSelectedTab ? (
+                      <span>{row.shortName}</span>
+                    ) : (
+                      <span aria-hidden="true" className="text-neutral-600">
+                        ·
+                      </span>
+                    )}
                     <span
                       className="text-[9.5px] sm:text-[10px] opacity-90"
                       style={{ color: row.isVoid ? '#F87171' : tabColor }}
@@ -9674,94 +9926,29 @@ function ThermodynamicAuditApp() {
                     </div>
                   </div>
 
-                  {isGeniusMode ? (
-                    <div className="p-5 sm:p-6 rounded-2xl bg-[#0B0C0E] border border-white/[0.08] space-y-5">
-                      {(!isFinalLiveEpoch && activeEpochSnapshot
+                  <div className="p-5 sm:p-6 rounded-2xl bg-[#0B0C0E] border border-white/[0.08] space-y-5">
+                    {(!isFinalLiveEpoch && activeEpochSnapshot
+                      ? isGeniusMode
                         ? buildHistoricalEpochGeniusEssayParagraphs(
                             currentAudit,
                             activeEpochSnapshot
                           )
-                        : currentGeniusParagraphs
-                      ).map((para, idx) => (
-                        <p
-                          key={idx}
-                          className="text-sm sm:text-[15px] text-neutral-200 leading-[1.82] text-justify"
-                        >
-                          {para}
-                        </p>
-                      ))}
-                    </div>
-                  ) : (
-                    <>
-                      {scorecardRows.map((row) => {
-                        const st = getHarmonizedScoreStyle(row.numericScore, scorecardAccent);
-                        return (
-                          <div key={row.id} className="space-y-1.5">
-                            <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-xs">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <span className="text-neutral-200 font-semibold">
-                                  {row.id} // {row.title}
-                                </span>
-                                {row.frontierReference && (
-                                  <span className="text-[10.5px] text-[#49EACB]/90">
-                                    &middot; Frontier: {row.frontierReference}
-                                  </span>
-                                )}
-                              </div>
-                              {row.isVoid ? (
-                                <VoidUnanchoredBadge
-                                  compact
-                                  testId={`essay-void-badge-${row.id}`}
-                                />
-                              ) : (
-                                <span
-                                  style={{ color: st.color }}
-                                  className="font-bold tabular-nums"
-                                >
-                                  {!isFinalLiveEpoch
-                                    ? `${formatScoreTwoDecimals(row.numericScore)} / 1.00 ${
-                                        row.status === 'CAPPED_ARBITRAGE' ? 'CAPPED' : st.status
-                                      }`
-                                    : `${formatScore(row.numericScore)} / 1.0 ${st.status}`}
-                                </span>
-                              )}
-                            </div>
-                            <div className="font-mono text-[11px] text-neutral-400 leading-relaxed">
-                              {row.telemetry}
-                            </div>
-                            <p className="text-sm sm:text-[15px] text-neutral-200 leading-[1.78]">
-                              {!isFinalLiveEpoch && activeEpochSnapshot
-                                ? buildHistoricalEpochInvariantProse(
-                                    currentAudit,
-                                    activeEpochSnapshot,
-                                    row.id,
-                                    false
-                                  )
-                                : row.baseInv.paragraph}
-                            </p>
-                          </div>
-                        );
-                      })}
-
-                      <div
-                        className="p-4 sm:p-5 rounded-2xl bg-[#0B0C0E]"
-                        style={{ border: `1px solid ${scorecardAccent.border}` }}
+                        : buildHistoricalEpochNormieEssayParagraphs(
+                            currentAudit,
+                            activeEpochSnapshot
+                          )
+                      : isGeniusMode
+                      ? currentGeniusParagraphs
+                      : currentNormieParagraphs
+                    ).map((para, idx) => (
+                      <p
+                        key={idx}
+                        className="text-sm sm:text-[15px] text-neutral-200 leading-[1.82] text-justify"
                       >
-                        <div
-                          className="font-mono text-xs font-bold uppercase tracking-wider mb-1.5"
-                          style={{ color: scorecardAccent.primary }}
-                        >
-                          GRADE Evidence Certainty Synthesis // {currentAudit.certainty}
-                        </div>
-                        <p className="text-sm sm:text-[15px] text-neutral-200 leading-[1.75]">
-                          {!isFinalLiveEpoch && activeEpochSnapshot
-                            ? activeEpochSnapshot.normieVerdictSummary ||
-                              activeEpochSnapshot.verdictSummary
-                            : currentAudit.conclusion}
-                        </p>
-                      </div>
-                    </>
-                  )}
+                        {para}
+                      </p>
+                    ))}
+                  </div>
                 </div>
               )}
 

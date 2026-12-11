@@ -18,6 +18,7 @@ import {
 import {
   ALIAS_MAP,
   GRADING_RUBRIC_SPEC,
+  canonicalizeAuditsCollection,
   clampSingleInvariantByPhysics,
   enforceEnergyArbitrageLawOnAudit,
   formatScore,
@@ -131,6 +132,12 @@ const IS_PROD = process.env.NODE_ENV === 'production';
 const CACHE_FILE_PATH = '/tmp/truth_audit_cache.json';
 const WORKSPACE_CACHE_DIR = path.resolve(process.cwd(), '.cache');
 const WORKSPACE_CACHE_FILE_PATH = path.join(WORKSPACE_CACHE_DIR, 'truth_audit_cache.json');
+const CANONICAL_SECRET_SEED_PATH = path.resolve(
+  process.cwd(),
+  'src',
+  'data',
+  'canonicalSecretArchiveSeed.json'
+);
 const PRELOADED_TICKER_SET_SERVER = new Set<string>(Object.keys(PRELOADED_AUDITS));
 const DAILY_QUOTA_FILE_PATH = '/tmp/truth_daily_pull_ledger.json';
 const DAILY_CHALLENGE_QUOTA_FILE_PATH = '/tmp/truth_daily_challenge_ledger.json';
@@ -168,7 +175,17 @@ function normalizeLookupKey(raw: string): string {
     .replace(/[^A-Z0-9]/g, '');
 }
 
-function indexAuditAliases(audit: AuditData): void {
+function recanonicalizeServerAuditCache(): void {
+  if (serverAuditCache.size === 0) return;
+  const canonicalMap = canonicalizeAuditsCollection(Object.fromEntries(serverAuditCache));
+  for (const [key, canonicalAudit] of Object.entries(canonicalMap)) {
+    if (serverAuditCache.has(key)) {
+      serverAuditCache.set(key, canonicalAudit);
+    }
+  }
+}
+
+function indexAuditAliases(audit: AuditData, deferRecanonicalize = false): void {
   if (!audit || isWhitepaperSandboxAudit(audit)) return;
   const enforced = enforceEnergyArbitrageLawOnAudit(audit);
   const tk = resolveCanonicalAssetTicker(enforced.ticker) || normalizeLookupKey(enforced.ticker);
@@ -207,12 +224,19 @@ function indexAuditAliases(audit: AuditData): void {
       if (norm) serverAliasCache.set(norm, tk);
     });
   }
+  if (!deferRecanonicalize) {
+    recanonicalizeServerAuditCache();
+  }
   serverCacheRevision++;
 }
 
 function hydrateServerCacheFromDisk(): void {
-  Object.values(PRELOADED_AUDITS).forEach((item) => indexAuditAliases(item));
-  for (const candidatePath of [WORKSPACE_CACHE_FILE_PATH, CACHE_FILE_PATH]) {
+  Object.values(PRELOADED_AUDITS).forEach((item) => indexAuditAliases(item, true));
+  for (const candidatePath of [
+    CANONICAL_SECRET_SEED_PATH,
+    WORKSPACE_CACHE_FILE_PATH,
+    CACHE_FILE_PATH
+  ]) {
     try {
       if (fs.existsSync(candidatePath)) {
         const raw = fs.readFileSync(candidatePath, 'utf8');
@@ -226,7 +250,7 @@ function hydrateServerCacheFromDisk(): void {
               Array.isArray(entry.invariants) &&
               entry.invariants.length === 6
             ) {
-              indexAuditAliases(entry);
+              indexAuditAliases(entry, true);
             }
           });
         }
@@ -235,6 +259,7 @@ function hydrateServerCacheFromDisk(): void {
       console.warn(`Could not load disk cache from ${candidatePath} (continuing):`, err);
     }
   }
+  recanonicalizeServerAuditCache();
 }
 
 let cacheWriteTimer: ReturnType<typeof setTimeout> | null = null;
@@ -331,7 +356,7 @@ async function syncFirestoreArchivedAuditsToCache(force = false): Promise<void> 
         if (!isWhitepaperSandboxAudit(candidate)) {
           const prevSize = serverAuditCache.size;
           const prevExisting = serverAuditCache.get(tk);
-          indexAuditAliases(candidate);
+          indexAuditAliases(candidate, true);
           if (
             serverAuditCache.size !== prevSize ||
             (prevExisting?.archiveRevision || 0) !== (candidate.archiveRevision || 0)
@@ -340,6 +365,7 @@ async function syncFirestoreArchivedAuditsToCache(force = false): Promise<void> 
           }
         }
       });
+      recanonicalizeServerAuditCache();
       lastFirestoreSyncMs = Date.now();
       if (indexedFromFirestore > 0) {
         persistServerCacheToDisk();
@@ -809,13 +835,13 @@ ${fiatGuidance}- CRITICAL PHYSICAL METAL / ELEMENT RULE: All physical Periodic T
   * Sub-class caps remain strict: Off-chain bilateral payment channels (e.g., Lightning LN) cap at 01 <= 0.75, 02 <= 0.35, 03 <= 0.65, 04 <= 0.50, 05 <= 0.45, 06 <= 0.15; pure fair-mint inscription tokens (KRC-20, BRC-20) cap at 02 <= 0.45, 06 <= 0.30; premined/VC/dev-taxed L2s (IGRA) force 01 = 0.00, 02 <= 0.15–0.20, Grade <= D+; and zero-marginal-joule AuxPoW merged-mined chains (DOGE/BEL/PEP on LTC; NMC/ELA/RSK/SYS/FB on BTC) cap at 01 <= 0.75, 02 <= 0.25 (uncapped dilution like 10,000 DOGE/min) or <= 0.35 (capped), 03 <= 0.60, 04 <= 0.50, 05 <= 0.45, 06 <= 0.18!
 - Strictly obey the project-agnostic quantitative rubric brackets in your system instructions!
 - MANDATORY LENGTH & FORENSIC RIGOR FOR ALL 6 INVARIANTS ("01" through "06"):
-  * "paragraph": Concise, clear 55–75 word Normie Mode explanation${
+  * "paragraph": Concise, punchy 45–65 word Normie Mode paragraph strictly following the exact same ${inv06ContrastRule} in condensed form (keeping the canonical opening cadence, core physical law, and verified facts while trimming deep file-path/commit lists)${
     whitepaperMeta
       ? ' evaluating the whitepaper architecture as-if-live and highlighting strengths or parameters builders should tighten'
       : horizon.isHistorical
       ? ` strictly grounded in <= ${horizon.numericYear} facts`
       : ''
-  }.
+  } (ending with a simple dash "-").
   * "geniusParagraph": Uncompromising, exhaustive 180–240 word (minimum 1,000 characters EACH) Genius Mode forensic audit paragraph strictly following the ${inv06ContrastRule}, citing exact ${
     whitepaperMeta
       ? 'whitepaper sections, formal equations, protocol parameters, supply/tax tables, simulated wartime partition + resplice dynamics, and concrete specification refinements to tighten weak points before launch (never fabricate fake GitHub commit hashes or fake mainnet outage dates)'
@@ -831,7 +857,7 @@ ${fiatGuidance}- CRITICAL PHYSICAL METAL / ELEMENT RULE: All physical Periodic T
     whitepaperMeta
       ? 'whitepaper sections/equations verified across the simulated live architecture and top architectural upgrades for builders'
       : `codebase/institutional receipts${horizon.isHistorical ? ` (strictly <= ${horizon.numericYear})` : ''}`
-  }, all 6 individual invariant scores (01 through 06), total score out of 6.00, and terminal compliance grade.
+  }, all 6 individual invariant scores (01: s1, 02: s2, 03: s3, 04: s4, 05: s5, 06: s6), exact total score out of 6.00, and exact terminal compliance grade matching the DETERMINISTIC GRADE SCALE and JSON "grade".
 Examine in exact order (01 through 06) and put a simple dash "-" at the end of each invariant's paragraph/geniusParagraph and as the last element of each invariant's receipts array ("-") to separate the invariants:
 1. Existential Sovereignty & Entity Decoupling -
 2. Thermodynamic Cost Floor E > 0 -
@@ -959,7 +985,6 @@ async function createApp(): Promise<express.Express> {
     serverAuditCache.clear();
     serverAliasCache.clear();
     serverCacheRevision++;
-    Object.values(PRELOADED_AUDITS).forEach((item) => indexAuditAliases(item));
     for (const candidatePath of [CACHE_FILE_PATH, WORKSPACE_CACHE_FILE_PATH]) {
       try {
         if (fs.existsSync(candidatePath)) {
@@ -969,6 +994,7 @@ async function createApp(): Promise<express.Express> {
         // Non-fatal
       }
     }
+    hydrateServerCacheFromDisk();
     await syncFirestoreArchivedAuditsToCache(true);
     persistServerCacheToDisk();
     res.json({
@@ -1147,11 +1173,12 @@ async function createApp(): Promise<express.Express> {
         continue;
       }
 
-      indexAuditAliases(prepared);
+      indexAuditAliases(prepared, true);
       syncedCount++;
     }
 
     if (syncedCount > 0) {
+      recanonicalizeServerAuditCache();
       persistServerCacheToDisk();
     }
 
@@ -2012,7 +2039,7 @@ INSTRUCTIONS:
             ? `<= ${horizon.numericYear} historical reality (zero post-${horizon.numericYear} facts!)`
             : 'live active mainnet reality'
         }.
-2. Keep internal reasoning concise so output is never cut off. Return a complete 55–75 word "paragraph" (Normie Mode), a complete 180–230 word "geniusParagraph" matching the template cadence and structure above, up to 4 "receipts", and a complete 2–3 sentence "verdictNote" explaining what was confirmed or refined.`;
+2. Keep internal reasoning concise so output is never cut off. Return a complete 45–65 word "paragraph" (Normie Mode following the condensed Secret template opening cadence and structure above), a complete 180–230 word "geniusParagraph" matching the template cadence and structure above, up to 4 "receipts", and a complete 2–3 sentence "verdictNote" explaining what was confirmed or refined.`;
 
         let parsed: Record<string, unknown> | null = null;
         for (let pass = 0; pass < 2; pass++) {

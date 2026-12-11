@@ -31,7 +31,7 @@ export type GainsHistoricalStopKey =
   | 'Y1913'
   | 'Y1971'
   | 'Y2000'
-  | 'Y2008'
+  | 'Y2009'
   | 'Y2016'
   | 'Y2020'
   | 'Y2024';
@@ -1361,7 +1361,7 @@ const HISTORICAL_STOP_YEAR_BY_MODE: Record<GainsHistoricalStopKey, number> = {
   Y1913: 1913,
   Y1971: 1971,
   Y2000: 2000,
-  Y2008: 2008,
+  Y2009: 2009,
   Y2016: 2016,
   Y2020: 2020,
   Y2024: 2024
@@ -1402,16 +1402,16 @@ export const HISTORICAL_STOP_BASELINES_BY_MODE: Record<
     JPY: { price: 0.00975, label: '$0.00975 (2000 Open)' },
     CNY: { price: 0.1208, label: '$0.1208 (2000 Open)' }
   },
-  Y2008: {
+  Y2009: {
     BTC: { price: 0.05, label: '$0.0500 (Genesis Open)' },
-    XAU: { price: 865.0, label: '$865.00 (2008 Open)' },
-    XAG: { price: 14.9, label: '$14.90 (2008 Open)' },
-    CU: { price: 3.06, label: '$3.06 (2008 Open)' },
-    XPT: { price: 1530.0, label: '$1,530 (2008 Open)' },
-    XPD: { price: 375.0, label: '$375.00 (2008 Open)' },
-    EUR: { price: 1.46, label: '$1.46 (2008 Open)' },
-    GBP: { price: 1.98, label: '$1.98 (2008 Open)' },
-    CHF: { price: 0.885, label: '$0.8850 (2008 Open)' }
+    XAU: { price: 879.0, label: '$879.00 (2009 Open)' },
+    XAG: { price: 11.4, label: '$11.40 (2009 Open)' },
+    CU: { price: 1.46, label: '$1.46 (2009 Open)' },
+    XPT: { price: 948.0, label: '$948.00 (2009 Open)' },
+    XPD: { price: 189.0, label: '$189.00 (2009 Open)' },
+    EUR: { price: 1.397, label: '$1.40 (2009 Open)' },
+    GBP: { price: 1.462, label: '$1.46 (2009 Open)' },
+    CHF: { price: 0.937, label: '$0.9370 (2009 Open)' }
   },
   Y2016: {
     BTC: { price: 434.0, label: '$434.00 (2016 Open)' },
@@ -1512,7 +1512,7 @@ export function resolveTimelineBaselineMode(
   if (cleaned === '1913') return 'Y1913';
   if (cleaned === '1971') return 'Y1971';
   if (cleaned === '2000') return 'Y2000';
-  if (cleaned === '2008') return 'Y2008';
+  if (cleaned === '2009' || cleaned === '2008') return 'Y2009';
   if (cleaned === '2016') return 'Y2016';
   if (cleaned === '2020') return 'Y2020';
   if (cleaned === '2024') return 'Y2024';
@@ -2683,14 +2683,14 @@ const HISTORICAL_TIMELINE_CHECKPOINTS: Record<
     { label: '2024', event: 'Central Bank Bullion Record' },
     { label: 'Now', event: 'Live 2000 → Today Spot' }
   ],
-  Y2008: [
-    { label: '2008', event: '2008 GFC & Bitcoin Genesis Open' },
+  Y2009: [
+    { label: '2009', event: '2009 QE1 & Bitcoin Genesis Block 0 Open' },
     { label: '2012', event: 'First BTC Halving Cycle' },
     { label: '2016', event: 'Second BTC Halving Era' },
     { label: '2020', event: 'Third Halving & QE Surge' },
     { label: '2022', event: 'QT Tightening Stress Test' },
     { label: '2024', event: 'Fourth Halving & Bullion Breakout' },
-    { label: 'Now', event: 'Live 2008 → Today Spot' }
+    { label: 'Now', event: 'Live 2009 → Today Spot' }
   ],
   Y2016: [
     { label: '2016', event: '2016 Sequential PoW & DAO Era Open' },

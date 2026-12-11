@@ -296,22 +296,38 @@ export interface FloatingCornerControlsInput {
 
 /**
  * Tutorial (bottom-left) and Donate (bottom-right) float persistently in the viewport corners
- * during scroll, and hide automatically when any modal/tutorial is open or when a quick-scan
- * card is pulled for a single bubble.
+ * across landing, single-bubble (including invariant hover cards), and multi-pin scroll,
+ * hiding only when a modal or tutorial overlay is open.
  */
 export function shouldShowFloatingCornerControls({
   isAnyModalOpen,
-  isTutorialOpen,
+  isTutorialOpen
+}: FloatingCornerControlsInput): boolean {
+  if (isAnyModalOpen || isTutorialOpen) return false;
+  return true;
+}
+
+export interface LandauerFooterVisibilityInput {
+  stackBasketsBelow?: boolean;
+  isLandingIdle: boolean;
+  isMultiStage: boolean;
+  isAuditing: boolean;
+  hasActiveHoveredInvariant: boolean;
+}
+
+/**
+ * Slides the fixed desktop Landauer's Principle footer bar cleanly down out of view
+ * when a single-bubble invariant hover card pops up, and slides it back up once dismissed.
+ */
+export function shouldSlideDownLandauerFooter({
+  stackBasketsBelow = false,
   isLandingIdle,
   isMultiStage,
   isAuditing,
   hasActiveHoveredInvariant
-}: FloatingCornerControlsInput): boolean {
-  if (isAnyModalOpen || isTutorialOpen) return false;
-  if (!isLandingIdle && !isMultiStage && !isAuditing && hasActiveHoveredInvariant) {
-    return false;
-  }
-  return true;
+}: LandauerFooterVisibilityInput): boolean {
+  if (stackBasketsBelow) return false;
+  return !isLandingIdle && !isMultiStage && !isAuditing && Boolean(hasActiveHoveredInvariant);
 }
 
 export interface SyncInvariantGridInput {
@@ -333,11 +349,130 @@ const MIN_CARD_WIDTH_3COL_PX = 260;
 const MIN_CARD_WIDTH_4COL_PX = 265;
 
 const MAX_CONTAINER_BY_COLUMNS: Record<1 | 2 | 3 | 4, number> = {
-  1: 720,
-  2: 1180,
-  3: 1560,
-  4: 1880
+  1: 760,
+  2: 2560,
+  3: 2880,
+  4: 3200
 };
+
+export interface SyncBreakdownAvailableWidthInput {
+  viewportWidth: number;
+  stackBasketsBelow?: boolean;
+}
+
+/**
+ * Computes the full non-colliding horizontal width available for the expanded
+ * SYNCED FULL BREAKDOWN drawer positioned underneath the sidebars and constellation arena.
+ * Aligns outer horizontal margins with the app's header and desktop sidebar edges.
+ */
+export function computeSyncBreakdownAvailableWidth({
+  viewportWidth,
+  stackBasketsBelow = false
+}: SyncBreakdownAvailableWidthInput): number {
+  const w = Math.max(320, Math.floor(Number(viewportWidth) || 1440));
+  let horizontalPadPx = 48;
+
+  if (stackBasketsBelow) {
+    horizontalPadPx = w < 640 ? 32 : 48;
+  } else if (w < 1024) {
+    horizontalPadPx = 24;
+  } else if (w < 1280) {
+    horizontalPadPx = 32;
+  } else {
+    horizontalPadPx = 48;
+  }
+
+  return Math.max(280, w - horizontalPadPx);
+}
+
+export interface SyncBreakdownSidebarClearanceInput {
+  stackBasketsBelow?: boolean;
+  maxSidebarBottomDocY: number;
+  syncBarBottomDocY: number;
+  baseGapPx?: number;
+  minSidebarBufferPx?: number;
+}
+
+/**
+ * Computes any extra top clearance needed so the full-width SYNCED FULL BREAKDOWN
+ * drawer sits strictly underneath both left (Passed) and right (Failed) desktop sidebars
+ * with zero overlap across all viewport heights and constellation formations.
+ */
+export function computeSyncBreakdownSidebarClearancePx({
+  stackBasketsBelow = false,
+  maxSidebarBottomDocY,
+  syncBarBottomDocY,
+  baseGapPx = 12,
+  minSidebarBufferPx = 10
+}: SyncBreakdownSidebarClearanceInput): number {
+  if (stackBasketsBelow) return 0;
+  const sidebarBottom = Number(maxSidebarBottomDocY) || 0;
+  const syncBottom = Number(syncBarBottomDocY) || 0;
+  if (sidebarBottom <= 0 || syncBottom <= 0) return 0;
+
+  const naturalTopDocY = syncBottom + baseGapPx;
+  const requiredTopDocY = sidebarBottom + minSidebarBufferPx;
+  return naturalTopDocY >= requiredTopDocY ? 0 : Math.ceil(requiredTopDocY - naturalTopDocY);
+}
+
+export interface CompareSidebarMaxHeightInput {
+  isMultiStage: boolean;
+  stackBasketsBelow?: boolean;
+  viewportWidth: number;
+  viewportHeight: number;
+  isCompactHeight?: boolean;
+  upperArenaBottomDocY: number;
+  syncBarHeightPx?: number;
+  sidebarTopDocY?: number;
+  baseArenaToSyncGapPx?: number;
+  basketToSyncGapPx?: number;
+  syncToFooterGapPx?: number;
+}
+
+/**
+ * Computes the dynamic desktop basket max-height in Multi-Pin Compare Mode so both
+ * Passed and Failed baskets extend right down to `basketToSyncGapPx` (10px) above the
+ * full-width Sync Invariant bar—eliminating wasted space beneath the baskets whether
+ * orbital rings are collapsed or expanded.
+ */
+export function computeCompareSidebarMaxHeightPx({
+  isMultiStage,
+  stackBasketsBelow = false,
+  viewportWidth,
+  viewportHeight,
+  isCompactHeight = false,
+  upperArenaBottomDocY,
+  syncBarHeightPx = 46,
+  sidebarTopDocY,
+  baseArenaToSyncGapPx,
+  basketToSyncGapPx = 10,
+  syncToFooterGapPx = 10
+}: CompareSidebarMaxHeightInput): number | null {
+  if (!isMultiStage || stackBasketsBelow) return null;
+  const vw = Math.max(320, Math.floor(Number(viewportWidth) || 1440));
+  const vh = Math.max(480, Math.floor(Number(viewportHeight) || 900));
+  const sidebarTop =
+    typeof sidebarTopDocY === 'number' && sidebarTopDocY > 0
+      ? sidebarTopDocY
+      : vw < 1024
+      ? 152
+      : 126;
+  const baseGap =
+    typeof baseArenaToSyncGapPx === 'number'
+      ? baseArenaToSyncGapPx
+      : isCompactHeight
+      ? 10
+      : 12;
+  const footerH = isCompactHeight ? 48 : 56;
+  const syncH = Math.max(36, Math.ceil(Number(syncBarHeightPx) || 46));
+
+  const arenaDrivenSyncTopDocY =
+    upperArenaBottomDocY > 0 ? upperArenaBottomDocY + baseGap : 0;
+  const aboveFoldSyncTopDocY = vh - footerH - syncToFooterGapPx - syncH;
+  const plannedSyncTopDocY = Math.max(arenaDrivenSyncTopDocY, aboveFoldSyncTopDocY);
+
+  return Math.max(240, Math.floor(plannedSyncTopDocY - basketToSyncGapPx - sidebarTop));
+}
 
 function computeCardWidthForColumns(containerWidth: number, columns: 1 | 2 | 3 | 4): number {
   const drawerPad = containerWidth >= 640 ? SYNC_DRAWER_H_PAD_WIDE_PX : SYNC_DRAWER_H_PAD_NARROW_PX;
@@ -347,8 +482,8 @@ function computeCardWidthForColumns(containerWidth: number, columns: 1 | 2 | 3 |
 
 /**
  * Deterministically picks 1–4 side-by-side description columns for the Sync Invariant drawer
- * from the measured center-arena width and pinned asset count so wide displays fit 3 or 4
- * descriptions cleanly across one row while narrower viewports fall back without squishing.
+ * from the available full-screen breakdown width and pinned asset count so 2, 3, or 4
+ * descriptions expand cleanly across the screen while narrower viewports fall back without squishing.
  */
 export function computeSyncInvariantGridLayout({
   availableWidth,

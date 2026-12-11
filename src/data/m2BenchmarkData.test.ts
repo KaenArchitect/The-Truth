@@ -162,15 +162,15 @@ test('resolveBenchmarkSeriesForTimeline and computeM2AssetSummaries sync M2 base
   assert.equal(sum2020.coreCards?.find((c) => c.key === 'BTC')?.available, true);
   assert.equal(sum2020.coreCards?.find((c) => c.key === 'BTC')?.startPrice, 7200);
 
-  const pts2008 = resolveBenchmarkSeriesForTimeline(
+  const pts2009 = resolveBenchmarkSeriesForTimeline(
     DEFAULT_M2_BENCHMARK_DATASET,
-    '2008',
+    '2009',
     'ALL_TIME'
   );
-  const sum2008 = computeM2AssetSummaries(pts2008, '2008', 'ALL_TIME');
-  assert.equal(sum2008.windowTag, '2008 Open');
-  assert.equal(sum2008.coreCards?.find((c) => c.key === 'BTC')?.available, true);
-  assert.equal(sum2008.coreCards?.find((c) => c.key === 'BTC')?.startPrice, 0.05);
+  const sum2009 = computeM2AssetSummaries(pts2009, '2009', 'ALL_TIME');
+  assert.equal(sum2009.windowTag, '2009 Open');
+  assert.equal(sum2009.coreCards?.find((c) => c.key === 'BTC')?.available, true);
+  assert.equal(sum2009.coreCards?.find((c) => c.key === 'BTC')?.startPrice, 0.05);
 
   const pts1971 = resolveBenchmarkSeriesForTimeline(
     DEFAULT_M2_BENCHMARK_DATASET,

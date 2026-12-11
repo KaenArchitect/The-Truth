@@ -7,8 +7,10 @@ import {
   DEFAULT_TITLES,
   buildCanonicalGeniusParagraphs,
   deriveGradeFromTotal,
+  enforceEnergyArbitrageLawOnAudit,
   evaluateThermodynamicGate,
-  mergeHistoricalSnapshots
+  mergeHistoricalSnapshots,
+  synchronizeConclusionProseWithBubble
 } from './rubricSpec.ts';
 import { PRELOADED_AUDITS } from './preloadedAudits.ts';
 
@@ -16,7 +18,7 @@ export type GlobalTimelineYear =
   | '1913'
   | '1971'
   | '2000'
-  | '2008'
+  | '2009'
   | '2016'
   | '2020'
   | '2024'
@@ -60,40 +62,40 @@ export const GLOBAL_TIMELINE_STOPS: readonly GlobalTimelineStop[] = [
       'Following the August 15, 1971 Bretton Woods gold severance, global sovereign currencies (USD, EUR) operated at strictly 0.00 Joules of physical backing—locking USD in Failed (Grade F · VOID) while Physical Gold (XAU) and Silver (XAG) stood alone as Earth’s non-digital E > 0 anchors.'
   },
   {
-    id: '2008',
-    numericYear: 2008,
-    buttonLabel: '2008',
-    epochTitle: 'Banking Crisis & The Birth of Bitcoin',
-    frontierSummary: 'Oct 31, 2008 Satoshi Whitepaper · Digital PoW Genesis · BTC 6.00 (A+) · USD (F)',
+    id: '2009',
+    numericYear: 2009,
+    buttonLabel: '2009',
+    epochTitle: 'Genesis Block 0, QE1 & The Birth of Bitcoin',
+    frontierSummary: 'Jan 3, 2009 Block 0 · Live SHA-256d PoW Genesis · BTC 6.00 (A+) · USD (F)',
     significance:
-      'As zero-joule fractional-reserve bank credit imploded in 2008 and central banks printed trillions in bailouts, Satoshi Nakamoto published the Bitcoin Whitepaper—solving digital scarcity via SHA-256d Proof-of-Work (E > 0) and birthing BTC at 6.00 / 6.00 (Grade A+) as the sole digital E > 0 monetary protocol on Earth.'
+      'On January 3, 2009—amid GFC bank bailouts and the Fed’s $1.75T QE1 money-printing expansion—Satoshi Nakamoto mined Bitcoin Genesis Block 0 (“Chancellor on brink of second bailout for banks”), launching irreversible SHA-256d Proof-of-Work (E > 0) at 6.00 / 6.00 (Grade A+) as humanity’s sole digital thermodynamic currency.'
   },
   {
     id: '2016',
     numericYear: 2016,
     buttonLabel: '2016',
     epochTitle: 'Sequential PoW & DAO Bailout Era',
-    frontierSummary: 'Sequential PoW Frontier · Post-DAO ETH PoW (D+) · BTC 5.25 (A-)',
+    frontierSummary: 'Sequential PoW Frontier · Post-DAO ETH PoW (D, 1.95) · BTC 5.25 (A-)',
     significance:
-      'Before parallel BlockDAGs, UTXO covenants, or Wall Street Spot ETFs existed, Bitcoin led at 5.25 (A-). Ethereum still burned real Ethash GPU joules (E > 0), keeping ETH in Passed at D+ (1.80) under its 72M premine and Block 1,920,000 DAO bailout cap.'
+      'Before parallel BlockDAGs, UTXO covenants, or Wall Street Spot ETFs existed, Bitcoin led at 5.25 (A-). Ethereum still burned real Ethash GPU joules (E > 0), keeping ETH in Passed at Grade D (1.95) under its 72M premine and Block 1,920,000 DAO bailout cap.'
   },
   {
     id: '2020',
     numericYear: 2020,
     buttonLabel: '2020',
     epochTitle: 'DeFi Congestion & Pre-BlockDAG Era',
-    frontierSummary: 'DeFi & VC PoS Wave · Pre-Merge ETH PoW (D+) · BTC 5.00 (A-)',
+    frontierSummary: 'DeFi & VC PoS Wave · Pre-Merge ETH PoW (D, 1.80) · BTC 5.00 (A-)',
     significance:
-      '1 MB base-layer fee spikes and DeFi gas auctions tested sequential PoW chains as VC-backed Proof-of-Stake networks (SOL, ADA, AVAX, NEAR, ALGO) launched at E = 0 (Grade F). Pre-Merge Ethereum remained Proof-of-Work in Passed at D+ (1.65).'
+      '1 MB base-layer fee spikes and DeFi gas auctions tested sequential PoW chains as VC-backed Proof-of-Stake networks (SOL, ADA, AVAX, NEAR, ALGO) launched at E = 0 (Grade F). Pre-Merge Ethereum remained Proof-of-Work in Passed at Grade D (1.80).'
   },
   {
     id: '2024',
     numericYear: 2024,
     buttonLabel: '2024',
     epochTitle: 'Post-Merge PoS & 1-BPS BlockDAG Era',
-    frontierSummary: '1-BPS BlockDAG + CashTokens Era · Post-Merge ETH (F) · KAS 5.75 (A)',
+    frontierSummary: '1-BPS BlockDAG + CashTokens Era · Post-Merge ETH (F) · KAS 5.70 (A)',
     significance:
-      'Ethereum’s EIP-3675 Merge eliminated mining work (E = 0), collapsing ETH into Failed (Grade F · VOID). Kaspa’s fair-launched 1-BPS GHOSTDAG took #1 at 5.75 (A), while Bitcoin Cash held the 1.00 State Topology frontier via native CashTokens covenants.'
+      'Ethereum’s EIP-3675 Merge eliminated mining work (E = 0), collapsing ETH into Failed (Grade F · VOID). Kaspa’s fair-launched 1-BPS GHOSTDAG took #1 at 5.70 (A), while Bitcoin Cash held the 1.00 State Topology frontier via native CashTokens covenants.'
   },
   {
     id: 'PRESENT',
@@ -113,7 +115,7 @@ export function parseGlobalTimelineYear(raw: string | null | undefined): GlobalT
   if (cleaned === '1913' || cleaned === '1920') return '1913';
   if (cleaned === '1971' || cleaned === '1960') return '1971';
   if (cleaned === '2000') return '2000';
-  if (cleaned === '2008') return '2008';
+  if (cleaned === '2009' || cleaned === '2008') return '2009';
   if (cleaned === '2016') return '2016';
   if (cleaned === '2020') return '2020';
   if (cleaned === '2024') return '2024';
@@ -156,8 +158,8 @@ const KNOWN_ASSET_GENESIS_YEARS: Record<string, number> = {
   RUB: 1992,
   EUR: 1999,
 
-  // 2008: Birth of Bitcoin (Oct 31, 2008 Satoshi Whitepaper / Genesis Release)
-  BTC: 2008,
+  // 2009: Birth of Live Bitcoin Mainnet (Jan 3, 2009 Satoshi Genesis Block 0)
+  BTC: 2009,
 
   // 2011–2016 Mainnet Cohort
   NMC: 2011,
@@ -183,6 +185,8 @@ const KNOWN_ASSET_GENESIS_YEARS: Record<string, number> = {
   TRX: 2017,
   BNB: 2017,
   LINK: 2017,
+  DAI: 2017,
+  RENDER: 2017,
   FIL_ICO: 2017,
   EOS: 2018,
   XTZ: 2018,
@@ -190,6 +194,7 @@ const KNOWN_ASSET_GENESIS_YEARS: Record<string, number> = {
   RVN: 2018,
   LN: 2018,
   QNT: 2018,
+  QRL: 2018,
   USDC: 2018,
   WBTC: 2019,
   ATOM: 2019,
@@ -204,6 +209,7 @@ const KNOWN_ASSET_GENESIS_YEARS: Record<string, number> = {
   FIL: 2020,
   UNI: 2020,
   AAVE: 2020,
+  AXS: 2020,
   SHIB: 2020,
   FLOW: 2020,
   EGLD: 2020,
@@ -219,6 +225,8 @@ const KNOWN_ASSET_GENESIS_YEARS: Record<string, number> = {
   FLR: 2022,
   APT: 2022,
   OP: 2022,
+  APE: 2022,
+  STRK: 2022,
   NEXA: 2022,
   RXD: 2022,
   SUI: 2023,
@@ -227,16 +235,32 @@ const KNOWN_ASSET_GENESIS_YEARS: Record<string, number> = {
   SEI: 2023,
   TAO: 2023,
   ZEPH: 2023,
+  AERO: 2023,
+  KOMMS: 2023,
+  ORDI: 2023,
   GEEK: 2024,
   NACHO: 2024,
   KANGO: 2024,
   WLF: 2024,
+  CC: 2024,
+  GRAM: 2024,
+  HYPE: 2024,
+  S: 2024,
+  ZRO: 2024,
 
   // 2025–2026 Mainnet Cohort
   QUAI: 2025,
   IGRA: 2025,
   MONAD: 2025,
-  BERA: 2025
+  BERA: 2025,
+  NIGHT: 2025,
+  PIEVERSE: 2025,
+  PROS: 2025,
+  KSD: 2026,
+  KUSDT: 2026,
+  QBT: 2026,
+  QTC: 2026,
+  ZKAS: 2026
 };
 
 export function resolveAssetGenesisYear(ticker: string, audit?: AuditData | null): number {
@@ -278,7 +302,7 @@ export function resolveEarliestTimelineStopForAsset(
   if (genesisYear <= 1913) return '1913';
   if (genesisYear <= 1971) return '1971';
   if (genesisYear <= 2000) return '2000';
-  if (genesisYear <= 2008) return '2008';
+  if (genesisYear <= 2009) return '2009';
   if (genesisYear <= 2016) return '2016';
   if (genesisYear <= 2020) return '2020';
   if (genesisYear <= 2024) return '2024';
@@ -288,7 +312,6 @@ export function resolveEarliestTimelineStopForAsset(
 interface HistoricalYearOverrideSpec {
   architecture?: string;
   consensusFamily?: ConsensusFamily;
-  gradeOverride?: string;
   conclusion: string;
   scores: [number, number, number, number, number, number];
   frontierRefs?: Partial<Record<'01' | '02' | '03' | '04' | '05' | '06', string>>;
@@ -299,7 +322,7 @@ interface HistoricalYearOverrideSpec {
   receipts?: Partial<Record<'01' | '02' | '03' | '04' | '05' | '06', string[]>>;
 }
 
-type HistoricalYearKey = '1913' | '1971' | '2000' | '2008' | '2016' | '2020' | '2024';
+type HistoricalYearKey = '1913' | '1971' | '2000' | '2009' | '2016' | '2020' | '2024';
 
 const HISTORICAL_ASSET_OVERRIDES: Record<
   HistoricalYearKey,
@@ -318,12 +341,12 @@ const HISTORICAL_ASSET_OVERRIDES: Record<
       telemetry: {
         '04': '100% offline bearer coinage prior to 1914 WWI gold embargoes and 1933 Executive Order 6102 domestic seizure.',
         '05': 'Circulated directly as $10/$20 US gold coins alongside 100%-backed Gold Certificates prior to Federal Reserve fractional notes and 1971 COMEX paper leverage.',
-        '06': 'Fastest irreversible E > 0 settlement medium on Earth in 1913, yet still bound by armored railcar and steamship inertia.'
+        '06': 'Highest $/kg value density of any 1913 money: settles large sums in compact armored express boxes, outpacing bulkier silver and multi-ton copper freight.'
       },
       normieNotes: {
         '04': 'In 1913, before the Federal Reserve and 1933 gold confiscation, citizens freely carried physical gold coins for offline trade, though cross-ocean settlement stopped at naval blockades.',
         '05': 'Before central-bank fractional notes, 100:1 LBMA paper gold, and ETFs existed, gold circulated directly as everyday $20 coins—losing points only to physical weight and vaulting.',
-        '06': 'With zero digital networks in 1913, armored trains and ocean liners were the fastest way on Earth to move real energetic money.'
+        '06': 'With zero digital networks in 1913, gold’s high value per kilogram made armored rail and steamship specie boxes the fastest way on Earth to settle real energetic wealth—moving far less tonnage per dollar than silver or copper.'
       }
     },
     XAG: {
@@ -333,16 +356,31 @@ const HISTORICAL_ASSET_OVERRIDES: Record<
       scores: [1.0, 0.85, 0.85, 0.65, 0.55, 0.2],
       frontierRefs: {
         '05': '1913 Circulating Silver Dollar & Certificate Coinage',
-        '06': '1913 Physical Bullion Freight Benchmark'
+        '06': '1913 Value-Density Bullion Freight Benchmark'
+      },
+      telemetry: {
+        '06': '~35x heavier per dollar than gold in 1913: transferring equivalent value requires multi-crate railcars and longer counting/assay handling.'
       },
       normieNotes: {
-        '05': 'In 1913, 90%-silver coins and 1-to-1 Silver Certificates served as everyday pocket money before 1965 base-metal clad coinage and COMEX paper futures took over.'
+        '05': 'In 1913, 90%-silver coins and 1-to-1 Silver Certificates served as everyday pocket money before 1965 base-metal clad coinage and COMEX paper futures took over.',
+        '06': 'Because silver held roughly ~35x less value per pound than gold in 1913, settling large balances required hauling dozens of heavy coin crates by rail and steamship, slowing value transfer below gold.'
+      }
+    },
+    CU: {
+      architecture: 'Elemental Base Metal Bullion (Cu-29 • 1913 Circulating Bronze Penny & Industrial Barter)',
+      conclusion:
+        'In 1913, backed by cosmic nucleosynthesis and coal-smelted ore extraction while trailing Gold and Silver in value-to-weight density, Physical Copper scored 3.85 / 6.00 (Grade C+).',
+      scores: [1.0, 0.9, 0.85, 0.55, 0.38, 0.17],
+      telemetry: {
+        '06': 'Low base-metal value density (~$0.15/lb in 1913): moving institutional purchasing power requires entire freight trains and bulk colliers.'
+      },
+      normieNotes: {
+        '06': 'As a base metal worth pennies per pound in 1913, transferring large economic value in physical copper required loading entire railcars and cargo steamers, making settlement noticeably slower than silver or gold.'
       }
     },
     CHF: {
       architecture: 'Latin Monetary Union / Swiss National Bank Gold-Backed Franc (1913)',
       consensusFamily: 'ENERGY_ARBITRAGED_POW',
-      gradeOverride: 'D',
       conclusion:
         'In 1913, redeemable for gold coin under Latin Monetary Union specie parity at the Swiss National Bank, the Swiss Franc operated as an energy-arbitraged gold certificate overlay at 1.75 / 6.00 (Grade D).',
       scores: [0.0, 0.35, 0.5, 0.45, 0.3, 0.15]
@@ -350,9 +388,15 @@ const HISTORICAL_ASSET_OVERRIDES: Record<
     GBP: {
       architecture: 'Classical Gold Sovereign Standard Pound Sterling (1913 Pre-WWI Apex)',
       consensusFamily: 'ENERGY_ARBITRAGED_POW',
-      gradeOverride: 'D',
       conclusion:
         'In 1913—one year before Britain suspended citizen gold Sovereign redemptions at the outbreak of WWI in August 1914—Pound Sterling operated as a gold-redeemable Bank of England note overlay at 1.75 / 6.00 (Grade D).',
+      scores: [0.0, 0.35, 0.5, 0.45, 0.3, 0.15]
+    },
+    CAD: {
+      architecture: '1910 Currency Act $20.67/oz Gold Sovereign Standard Canadian Dollar (1913 Pre-WWI)',
+      consensusFamily: 'ENERGY_ARBITRAGED_POW',
+      conclusion:
+        'In 1913—prior to Canada’s August 1914 Finance Act wartime suspension of gold convertibility—Dominion notes were redeemable on demand for physical gold coin at $20.67/oz alongside Ottawa Royal Mint Gold Sovereigns, scoring 1.75 / 6.00 (Grade D).',
       scores: [0.0, 0.35, 0.5, 0.45, 0.3, 0.15]
     }
   },
@@ -368,11 +412,13 @@ const HISTORICAL_ASSET_OVERRIDES: Record<
       },
       telemetry: {
         '04': 'Domestic US citizen ownership still barred under EO 6102 (until Dec 1974), while European central banks airlifted and shipped physical bars out of NY Fed.',
-        '05': 'Post-1968 London Gold Pool collapse exposed paper $35/oz suppression right before COMEX gold futures launched in 1974.'
+        '05': 'Post-1968 London Gold Pool collapse exposed paper $35/oz suppression right before COMEX gold futures launched in 1974.',
+        '06': 'High value density lets European central banks airlift 400-oz NY Fed bullion bars via jet/warship faster per dollar than bulkier silver or copper.'
       },
       normieNotes: {
         '04': 'Even while US citizens were still barred from holding bullion under 1933 rules, European central banks rushed to pull physical gold out of New York in 1971.',
-        '05': 'In 1971, physical bullion demand broke the $35/oz Bretton Woods paper cap—proving vaulted metal always outlasts unbacked paper promises.'
+        '05': 'In 1971, physical bullion demand broke the $35/oz Bretton Woods paper cap—proving vaulted metal always outlasts unbacked paper promises.',
+        '06': 'Gold’s compact value per kilogram allowed European central banks to airlift and ship sovereign reserves out of New York far faster per dollar than bulkier silver or multi-ton copper.'
       }
     },
     XAG: {
@@ -380,22 +426,36 @@ const HISTORICAL_ASSET_OVERRIDES: Record<
       conclusion:
         'In 1971—after the 1965 Coinage Act and 1968 termination of US Silver Certificate redemptions drove Gresham’s Law hoarding of pre-1965 90% silver—Physical Silver scored 4.00 / 6.00 (Grade B-).',
       scores: [1.0, 0.85, 0.85, 0.62, 0.5, 0.18],
+      telemetry: {
+        '06': '~25–30x more mass per dollar than gold in 1971: wholesale settlement requires heavy armored trucking and multi-day bar assay queues.'
+      },
       normieNotes: {
-        '05': 'By 1971, citizens had hoarded nearly every pre-1965 90% silver coin out of circulation under Gresham’s Law after Washington replaced silver coinage with copper-nickel tokens.'
+        '05': 'By 1971, citizens had hoarded nearly every pre-1965 90% silver coin out of circulation under Gresham’s Law after Washington replaced silver coinage with copper-nickel tokens.',
+        '06': 'Because silver carried ~25–30x less value per kilogram than gold in 1971, moving equivalent purchasing power required hauling tons of 1,000-oz bars rather than compact air-cargo parcels.'
+      }
+    },
+    CU: {
+      architecture: 'Elemental Base Metal Bullion (Cu-29 • 1971 Pre-1982 95%-Copper Cent Era)',
+      conclusion:
+        'In 1971—while US Lincoln cents still contained 95% solid copper prior to 1982 zinc debasement—Physical Copper scored 3.80 / 6.00 (Grade C+), constrained strictly by industrial bulk mass.',
+      scores: [1.0, 0.9, 0.85, 0.55, 0.36, 0.14],
+      telemetry: {
+        '06': 'Industrial base-metal mass (~$0.50/lb in 1971): settling institutional sums requires thousands of tonnes on slow maritime bulk freighters.'
+      },
+      normieNotes: {
+        '06': 'As unit value drops from gold to silver to ~$0.50/lb copper in 1971, transferring equivalent economic value requires moving thousands of tons via warehouse cranes and ocean freighters.'
       }
     },
     CHF: {
       architecture: 'Swiss National Bank Constitutional 40% Gold-Backed Franc (1971)',
       consensusFamily: 'ENERGY_ARBITRAGED_POW',
-      gradeOverride: 'D',
       conclusion:
-        'In 1971, backed by Switzerland’s constitutional 40% physical gold reserve mandate (and actively redeeming US Dollars for Treasury gold ahead of Aug 15), the Swiss Franc scored 1.50 / 6.00 (Grade D).',
+        'In 1971, backed by Switzerland’s constitutional 40% physical gold reserve mandate (and actively redeeming US Dollars for Treasury gold ahead of Aug 15), the Swiss Franc scored 1.50 / 6.00 (Grade D-).',
       scores: [0.0, 0.3, 0.45, 0.4, 0.25, 0.1]
     },
     GBP: {
       architecture: 'Bretton Woods $2.40 Devalued Pound Sterling (1971 Terminal Peg)',
       consensusFamily: 'ENERGY_ARBITRAGED_POW',
-      gradeOverride: 'D-',
       conclusion:
         'In 1971, following its 1967 devaluation to $2.40 and Britain’s August 1971 request for US gold cover right before Nixon closed the window, Pound Sterling scored 1.05 / 6.00 (Grade D-).',
       scores: [0.0, 0.15, 0.25, 0.35, 0.2, 0.1]
@@ -405,42 +465,84 @@ const HISTORICAL_ASSET_OVERRIDES: Record<
     XAU: {
       architecture: 'Cosmic r-Process Atomic Bullion (Au-79 • 2000 Post-Bretton Woods Sole Anchor)',
       conclusion:
-        'In 2000—twenty-nine years after the 1971 Bretton Woods severance unanchored every fiat currency on Earth and eight years before Bitcoin—Physical Gold stood alone at #1 with 4.40 / 6.00 (Grade B+).',
+        'In 2000—twenty-nine years after the 1971 Bretton Woods severance unanchored every fiat currency on Earth and nine years before Bitcoin mainnet—Physical Gold stood alone at #1 with 4.40 / 6.00 (Grade B+).',
       scores: [1.0, 0.95, 0.9, 0.7, 0.65, 0.2],
       frontierRefs: {
         '05': 'Allocated Physical Bullion (Post-1974 Citizen Re-Legalization)',
         '06': 'Pre-Bitcoin Physical Bullion Settlement Ceiling (2000)'
       },
+      telemetry: {
+        '06': 'Fastest physical E > 0 value transfer per kg via armored jet cargo, prior to digital Proof-of-Work.'
+      },
       normieNotes: {
         '01': 'In 2000, with every government currency on Earth completely unbacked since 1971 and Bitcoin not yet invented, Physical Gold was humanity’s sole sovereign monetary standard.',
-        '06': 'Before Satoshi invented Proof-of-Work in 2008, no E > 0 digital money existed—leaving armored bullion flights as the only non-fiat settlement rail.'
+        '06': 'Before Satoshi launched Proof-of-Work in 2009, no E > 0 digital money existed—making high-value-density armored gold flights faster per dollar settled than multi-ton silver or copper freight.'
       }
     },
     XAG: {
       architecture: 'Cosmic Supernova Bullion (Ag-47 • 2000 Post-Bretton Woods Benchmark)',
       conclusion:
         'In 2000, alongside Gold in a world of 100% unbacked post-Bretton Woods fiat currencies, Physical Silver scored 3.95 / 6.00 (Grade B-).',
-      scores: [1.0, 0.85, 0.85, 0.6, 0.48, 0.17]
-    }
-  },
-  '2008': {
-    XAU: {
-      architecture: 'Cosmic r-Process Atomic Bullion (Au-79 • 2008 GFC Safe-Haven Benchmark)',
-      conclusion:
-        'During the 2008 Global Financial Crisis—as zero-joule bank credit imploded and Satoshi Nakamoto unveiled digital Proof-of-Work—Physical Gold scored 4.38 / 6.00 (Grade B), newly surpassed on digital velocity by Bitcoin.',
-      scores: [1.0, 0.95, 0.88, 0.7, 0.65, 0.2],
-      frontierRefs: {
-        '06': 'BTC 600s Proof-of-Work Genesis (Oct 2008 Breakthrough)'
+      scores: [1.0, 0.85, 0.85, 0.6, 0.48, 0.17],
+      telemetry: {
+        '06': '~55x lower value density than gold in 2000: moving equivalent dollar value requires ~55x more physical bar tonnage.'
       },
       normieNotes: {
-        '06': 'In late 2008, Bitcoin’s Proof-of-Work breakthrough dematerialized energetic scarcity onto the internet for the first time—exposing physical gold’s cargo-shipping bottleneck.'
+        '06': 'Trading ~55x cheaper per ounce than gold in 2000, physical silver required hauling ~55x more metallic weight to settle the same dollar transfer, slowing logistics from air courier parcels to heavy freight.'
+      }
+    },
+    CU: {
+      architecture: 'Elemental Base Metal Bullion (Cu-29 • 2000 Physical Commodity Benchmark)',
+      conclusion:
+        'In 2000, anchored by unforgeable smelting joules in an era of 100% unbacked sovereign fiat, Physical Copper scored 3.78 / 6.00 (Grade C+), trailing Silver and Gold on bulk transport friction.',
+      scores: [1.0, 0.9, 0.85, 0.55, 0.36, 0.12],
+      telemetry: {
+        '06': 'Low ~$1,800/tonne value density in 2000: settling large sums requires multi-week LME/COMEX warehouse load-outs and ocean container shipping.'
+      },
+      normieNotes: {
+        '06': 'At ~$1,800 per metric ton in 2000, settling just $10M in physical copper meant loading and shipping over 5,500 metric tons of cathode across ports and container vessels.'
+      }
+    }
+  },
+  '2009': {
+    XAU: {
+      architecture: 'Cosmic r-Process Atomic Bullion (Au-79 • 2009 QE1 Safe-Haven Benchmark)',
+      conclusion:
+        'In 2009—as the Federal Reserve unleashed $1.75T in QE1 zero-joule money printing and Satoshi Nakamoto launched live Bitcoin Proof-of-Work—Physical Gold scored 4.38 / 6.00 (Grade B), newly surpassed on digital velocity by Bitcoin.',
+      scores: [1.0, 0.95, 0.88, 0.7, 0.65, 0.2],
+      frontierRefs: {
+        '06': 'BTC 600s Proof-of-Work Mainnet Genesis (Jan 3, 2009 Block 0)'
+      },
+      telemetry: {
+        '06': 'Top physical $/kg air-freight velocity among metals, yet newly eclipsed by 10-minute digital SHA-256d Proof-of-Work.'
+      },
+      normieNotes: {
+        '06': 'In January 2009, Bitcoin’s Genesis Block 0 dematerialized energetic scarcity onto the internet—outpacing even high-density air-freighted gold, which still outran heavier silver and copper.'
       }
     },
     XAG: {
-      architecture: 'Cosmic Supernova Bullion (Ag-47 • 2008 GFC Benchmark)',
+      architecture: 'Cosmic Supernova Bullion (Ag-47 • 2009 QE1 Benchmark)',
       conclusion:
-        'In 2008, providing zero-counterparty physical refuge during the global banking crisis while trailing newly born digital Proof-of-Work velocity, Physical Silver scored 3.92 / 6.00 (Grade B-).',
-      scores: [1.0, 0.85, 0.85, 0.6, 0.47, 0.15]
+        'In 2009, providing zero-counterparty physical refuge during QE1 monetary expansion while trailing newly launched digital Proof-of-Work velocity, Physical Silver scored 3.92 / 6.00 (Grade B-).',
+      scores: [1.0, 0.85, 0.85, 0.6, 0.47, 0.15],
+      telemetry: {
+        '06': '~65x more physical mass per dollar than gold in 2009, compounding armored freight and assay delays behind digital PoW.'
+      },
+      normieNotes: {
+        '06': 'At a ~65:1 gold-to-silver ratio in 2009, transferring equivalent value in physical silver meant shipping ~65x more metallic weight than gold—and took weeks compared to 10-minute Bitcoin blocks.'
+      }
+    },
+    CU: {
+      architecture: 'Elemental Base Metal Bullion (Cu-29 • 2009 QE1 Industrial Commodity Benchmark)',
+      conclusion:
+        'In 2009, anchored by open-pit extraction and electrolytic refining energy while newly outpaced by digital Proof-of-Work settlement, Physical Copper scored 3.76 / 6.00 (Grade C+).',
+      scores: [1.0, 0.9, 0.85, 0.55, 0.36, 0.1],
+      telemetry: {
+        '06': 'Thousands of tonnes per $10M transferred: 4–8 week maritime cathode freight trails silver, gold, and 600s Bitcoin PoW.'
+      },
+      normieNotes: {
+        '06': 'Because copper’s value per kilogram sits thousands of times below gold, physical value transfer requires multi-week ocean cargo shipping and port crane load-outs.'
+      }
     }
   },
   '2016': {
@@ -491,6 +593,12 @@ const HISTORICAL_ASSET_OVERRIDES: Record<
       scores: [1.0, 0.9, 0.85, 0.7, 0.7, 0.2],
       frontierRefs: {
         '06': '2016 Sequential PoW Settlement (120s–600s)'
+      },
+      telemetry: {
+        '06': 'Highest $/kg bullion air-cargo velocity, yet 2013–2017 Bundesbank repatriation took 4 years vs 2.5–10m PoW blocks.'
+      },
+      normieNotes: {
+        '06': 'Gold transfers value faster than silver or copper because millions of dollars fit into an armored air-cargo crate, yet multi-year central-bank repatriations could not compete with 2.5-to-10-minute Proof-of-Work chains.'
       }
     },
     XMR: {
@@ -507,13 +615,31 @@ const HISTORICAL_ASSET_OVERRIDES: Record<
       architecture: 'Cosmic Supernova Bullion (Ag-47 • 2016 Pre-BlockDAG Benchmark)',
       conclusion:
         'In 2016, Physical Silver scored 3.90 / 6.00 (Grade C+)—anchored by cosmic genesis purity and industrial ore extraction energy, tempered by bulk physical settlement friction.',
-      scores: [1.0, 0.8, 0.85, 0.6, 0.5, 0.15]
+      scores: [1.0, 0.8, 0.85, 0.6, 0.5, 0.15],
+      telemetry: {
+        '06': '~75x more physical bar weight per dollar than gold in 2016, slowing cross-border clearing into multi-ton freight.'
+      },
+      normieNotes: {
+        '06': 'Because silver held ~75x less value per kilogram than gold in 2016, settling equivalent value required moving ~75x more physical tonnage through armored trucks, customs, and assays.'
+      }
+    },
+    CU: {
+      architecture: 'Elemental Base Metal Bullion (Cu-29 • 2016 Sequential PoW Era Benchmark)',
+      conclusion:
+        'In 2016, Physical Copper scored 3.74 / 6.00 (Grade C+)—combining cosmic genesis purity and smelting joule density with multi-ton cargo shipping friction against sequential Proof-of-Work.',
+      scores: [1.0, 0.9, 0.85, 0.55, 0.35, 0.09],
+      telemetry: {
+        '06': '~$4,800/tonne density in 2016: >2,000 metric tons of cathode required per $10M settled via 4–8 week maritime freight.'
+      },
+      normieNotes: {
+        '06': 'At ~$4,800 per metric ton in 2016, moving $10M of value in physical copper required shipping over 2,000 tons of metal across ocean container lanes—far slower than compact gold bars or digital PoW.'
+      }
     },
     ZEC: {
       architecture: 'Equihash GPU PoW • Sprout Ceremony + 20% Founders’ Tax (Oct 2016 Launch)',
-      gradeOverride: 'D',
+      consensusFamily: 'ENERGY_ARBITRAGED_POW',
       conclusion:
-        'Launching October 28, 2016 with a mandatory 20% Founders’ Reward coinbase tax and trusted-setup Sprout circuit, Zcash triggered the Sovereignty-Compromise & Energy-Arbitrage cap from Block 0 (1.60 / 6.00, Grade D).',
+        'Launching October 28, 2016 with a mandatory 20% Founders’ Reward coinbase tax and trusted-setup Sprout circuit, Zcash triggered the Sovereignty-Compromise & Energy-Arbitrage cap from Block 0 (1.60 / 6.00, Grade D-).',
       scores: [0.0, 0.25, 0.35, 0.55, 0.2, 0.25],
       telemetry: {
         '01': 'Mandatory 20% Founders’ Reward coinbase tax + Electric Coin Company trademark governance (0.00 Capped).',
@@ -524,20 +650,20 @@ const HISTORICAL_ASSET_OVERRIDES: Record<
     DOGE: {
       architecture: 'Carrier-Subordinated Scrypt AuxPoW Over Litecoin • 10k/min Uncapped Tail (2016)',
       conclusion:
-        'By 2016—following Block 371,337 AuxPoW merged mining with Litecoin (September 2014) and Block 600,000 transition (2015) to uncapped 10,000 DOGE/min perpetual inflation—Dogecoin calibrated at 2.65 / 6.00 (Grade C-) under Carrier Subordination.',
-      scores: [0.75, 0.25, 0.55, 0.45, 0.45, 0.2],
+        'By 2016—following Block 371,337 AuxPoW merged mining with Litecoin (September 2014) and Block 600,000 transition (2015) to uncapped 10,000 DOGE/min perpetual inflation—Dogecoin calibrated at 2.63 / 6.00 (Grade C-) under Carrier Subordination.',
+      scores: [0.75, 0.25, 0.55, 0.45, 0.45, 0.18],
       telemetry: {
         '02': '0.00-marginal-Joule CAuxPow piggyback on Litecoin Scrypt templates + 10,000 DOGE/min uncapped tail since Block 600,000.',
         '05': 'Legacy non-SegWit P2PKH/P2SH UTXO fork of Litecoin (~1 MB 60s blocks) with zero L1 covenants.',
-        '06': 'Carrier-subordinated 60s CAuxPow headers strictly capped below parent Litecoin (M_DOGE < M_LTC < 1.0).'
+        '06': 'Carrier-subordinated 60s CAuxPow headers strictly capped at ≤ 0.18 below parent Litecoin (M_DOGE < M_LTC < 1.0).'
       },
       normieNotes: {
         '05': 'In 2016, Dogecoin ran a clean, freeze-free UTXO ledger forked from Litecoin, but lacked native smart-contract covenants and retained legacy scriptSig transaction malleability.',
-        '06': 'Although Dogecoin produced 60-second blocks in 2016, Carrier Subordination caps zero-marginal-joule AuxPoW chains strictly below their parent Litecoin Scrypt carrier.'
+        '06': 'Although Dogecoin produced 60-second blocks in 2016, Carrier Subordination caps zero-marginal-joule AuxPoW chains at ≤ 0.18 strictly below their parent Litecoin Scrypt carrier.'
       },
       geniusNotes: {
         '05': '[2016 Mainnet Pareto-Frontier Calibration — Score 0.45 / 1.00]: Examining Dogecoin’s State Machine Topology in 2016 (`dogecoin/dogecoin` `v1.10.x`) reveals a stateless `P2PKH`/`P2SH` UTXO fork (`MAX_BLOCK_SIZE = 1,000,000` bytes per 60s interval) free of Ethereum’s 2016 DAO shared-account reentrancy locks or protocol freeze keys, yet lagging parent Litecoin upgrade paths with unfixed legacy `scriptSig` transaction malleability and zero native Layer-1 covenant opcodes.',
-        '06': '[2016 Mainnet Pareto-Frontier Calibration — Score 0.20 / 1.00]: On Thermodynamic Velocity (`M_DOGE < M_LTC < 1.0`), Dogecoin’s 60-second `CAuxPow` headers (`nPowTargetSpacing = 60s`) were stamped as zero-marginal-joule byproducts from parent Litecoin Scrypt pool work templates (`ΔE_marginal = 0`) while incurring elevated single-chain stale/orphan rates—subordinating Dogecoin strictly below standalone 150-second Litecoin (`0.75`) and 600-second Bitcoin (`0.65`) on the 2016 sequential Proof-of-Work frontier.'
+        '06': '[2016 Mainnet Pareto-Frontier Calibration — Score 0.18 / 1.00]: On Thermodynamic Velocity (`M_DOGE < M_LTC < 1.0`), Dogecoin’s 60-second `CAuxPow` headers (`nPowTargetSpacing = 60s`) were stamped as zero-marginal-joule byproducts from parent Litecoin Scrypt pool work templates (`ΔE_marginal = 0`) while incurring elevated single-chain stale/orphan rates—clamping Dogecoin at the rubric’s `0.18` AuxPoW velocity ceiling strictly below standalone 150-second Litecoin (`0.75`) and 600-second Bitcoin (`0.65`).'
       }
     }
   },
@@ -568,7 +694,13 @@ const HISTORICAL_ASSET_OVERRIDES: Record<
       architecture: 'Cosmic r-Process Atomic Bullion (Au-79 • 2020 Pandemic Flight Stress)',
       conclusion:
         'During 2020’s pandemic flight lockdowns, Physical Gold scored 4.30 / 6.00 (Grade B)—proving zero counterparty default risk while air-cargo bottlenecks widened physical-to-COMEX delivery spreads.',
-      scores: [1.0, 0.9, 0.85, 0.7, 0.7, 0.15]
+      scores: [1.0, 0.9, 0.85, 0.7, 0.7, 0.15],
+      telemetry: {
+        '06': 'Compact air-cargo value density beat bulk metals in 2020, though grounded commercial flights blew out London-to-COMEX EFP delivery spreads.'
+      },
+      normieNotes: {
+        '06': 'Even when 2020 commercial flight groundings disrupted London-to-New-York bullion airlifts, gold’s high value per kilogram allowed chartered air deliveries that multi-ton silver and copper cargoes could not match.'
+      }
     },
     XMR: {
       architecture: 'RandomX CPU PoW • Bulletproofs + Dynamic Blocks (2020)',
@@ -586,19 +718,37 @@ const HISTORICAL_ASSET_OVERRIDES: Record<
       architecture: 'Cosmic Supernova Bullion (Ag-47 • 2020 Pre-BlockDAG Benchmark)',
       conclusion:
         'In 2020, Physical Silver scored 3.85 / 6.00 (Grade C+)—combining immaculate elemental scarcity and mining energy cost with heavy physical transport friction.',
-      scores: [1.0, 0.8, 0.85, 0.6, 0.48, 0.12]
+      scores: [1.0, 0.8, 0.85, 0.6, 0.48, 0.12],
+      telemetry: {
+        '06': '~80–100x heavier per dollar than gold during 2020 lockdowns: multi-ton bar deliveries faced severe armoured-freight and refinery backlogs.'
+      },
+      normieNotes: {
+        '06': 'When the gold-to-silver ratio spiked near ~100:1 in 2020, transferring the same dollar value in physical silver required moving nearly 100x more metal weight through pandemic-congested freight lines.'
+      }
+    },
+    CU: {
+      architecture: 'Elemental Base Metal Bullion (Cu-29 • 2020 Supply-Chain Lockdown Benchmark)',
+      conclusion:
+        'In 2020, amid pandemic maritime port bottlenecks, Physical Copper scored 3.73 / 6.00 (Grade C+)—preserving physical smelting costliness while penalized by industrial cargo mass.',
+      scores: [1.0, 0.9, 0.85, 0.55, 0.35, 0.08],
+      telemetry: {
+        '06': 'Bulk ocean container tonnage stalled for weeks across 2020 pandemic port quarantines and LME/COMEX load-out queues.'
+      },
+      normieNotes: {
+        '06': 'Because copper requires thousands of metric tons to transfer institutional value, 2020 maritime port lockdowns and container shortages trapped physical copper settlement in multi-week shipping queues.'
+      }
     },
     LN: {
       architecture: 'Bitcoin HTLC Payment-Channel Mesh • Pre-Custodial Concentration Era (2020)',
       conclusion:
-        'In 2020, two years after mainnet beta, Lightning Network scored 2.65 / 6.00 (Grade C-)—inheriting Bitcoin’s PoW carrier anchor while exhibiting interactive liquidity-routing and watchtower constraints.',
-      scores: [0.65, 0.35, 0.55, 0.4, 0.35, 0.35]
+        'In 2020, two years after mainnet beta, Lightning Network scored 2.57 / 6.00 (Grade C-)—inheriting Bitcoin’s 2020 PoW carrier anchor while bounded by interactive channel velocity (≤ 0.18) and watchtower liquidity constraints.',
+      scores: [0.72, 0.35, 0.55, 0.42, 0.35, 0.18]
     },
     ZEC: {
       architecture: 'Equihash PoW • Blossom 75s Cadence + Canopy Dev-Tax Renewal (2020)',
-      gradeOverride: 'D',
+      consensusFamily: 'ENERGY_ARBITRAGED_POW',
       conclusion:
-        'In 2020—following disclosure of the Sprout CVE-2019-7167 counterfeiting flaw and renewal of mandatory 20% coinbase dev-fund taxation via Canopy—Zcash scored 1.45 / 6.00 (Grade D).',
+        'In 2020—following disclosure of the Sprout CVE-2019-7167 counterfeiting flaw and renewal of mandatory 20% coinbase dev-fund taxation via Canopy—Zcash scored 1.45 / 6.00 (Grade D-).',
       scores: [0.0, 0.25, 0.3, 0.5, 0.2, 0.2]
     },
     DOGE: {
@@ -621,7 +771,7 @@ const HISTORICAL_ASSET_OVERRIDES: Record<
       architecture: 'SHA-256d PoW • Post-Spot ETF Launch / Normalized vs 1-BPS BlockDAG (2024)',
       conclusion:
         'In 2024—following US Spot ETF concentration (~84% Coinbase Custody) and live 1-BPS Kaspa + BCH CashTokens mainnet proofs—Bitcoin recalibrated to 4.55 / 6.00 (Grade B+).',
-      scores: [0.95, 1.0, 1.0, 0.5, 0.8, 0.3],
+      scores: [0.95, 1.0, 1.0, 0.65, 0.65, 0.3],
       frontierRefs: {
         '04': 'KAS 2,641-Block Sampled Per-Block DAA',
         '05': 'BCH CashTokens L1 UTXO Covenants (Block 792,772)',
@@ -638,7 +788,13 @@ const HISTORICAL_ASSET_OVERRIDES: Record<
       architecture: 'Cosmic r-Process Atomic Bullion (Au-79 • 2024 Central Bank Accumulation)',
       conclusion:
         'In 2024, amid record sovereign central-bank bullion accumulation and normalized against 1-BPS BlockDAG settlement, Physical Gold scored 4.15 / 6.00 (Grade B).',
-      scores: [1.0, 0.9, 0.85, 0.65, 0.65, 0.1]
+      scores: [1.0, 0.9, 0.85, 0.65, 0.65, 0.1],
+      telemetry: {
+        '06': 'Fastest physical bullion settlement per dollar via armored air cargo, yet days-to-weeks slower than 1,000ms GHOSTDAG.'
+      },
+      normieNotes: {
+        '06': 'Against Kaspa’s live 1-second BlockDAG in 2024, even high-value-density air-freighted gold dropped to 0.10—still ahead of silver and copper because far less physical mass is needed per dollar settled.'
+      }
     },
     BCH: {
       architecture: 'SHA-256d Minority PoW • Live CashTokens L1 UTXO Covenants (2024)',
@@ -659,8 +815,26 @@ const HISTORICAL_ASSET_OVERRIDES: Record<
     XAG: {
       architecture: 'Cosmic Supernova Bullion (Ag-47 • 2024 Benchmark)',
       conclusion:
-        'In 2024, Physical Silver scored 3.70 / 6.00 (Grade C+)—backed by physical mining joules and zero issuer risk, constrained by physical vault/shipping latency.',
-      scores: [1.0, 0.8, 0.85, 0.55, 0.42, 0.08]
+        'In 2024, Physical Silver scored 3.78 / 6.00 (Grade C+)—backed by physical mining joules and zero issuer risk, constrained by physical vault and shipping latency relative to 1-BPS BlockDAG settlement.',
+      scores: [1.0, 0.85, 0.85, 0.6, 0.41, 0.07],
+      telemetry: {
+        '06': '~85x heavier per dollar than gold in 2024: multi-ton armored freight and depository queues trail gold (0.10) and 1-BPS PoW (1.00).'
+      },
+      normieNotes: {
+        '06': 'Because silver requires moving ~85x more physical weight per dollar than gold, wholesale physical transfers rely on multi-ton freight and vault queues—scoring 0.07 behind gold’s 0.10 in 2024.'
+      }
+    },
+    CU: {
+      architecture: 'Elemental Base Metal Bullion (Cu-29 • 2024 Benchmark)',
+      conclusion:
+        'In 2024, normalized against 1-BPS BlockDAG settlement, Physical Copper scored 3.71 / 6.00 (Grade C+)—anchored by physical extraction costliness and limited by low value-to-mass density.',
+      scores: [1.0, 0.9, 0.85, 0.55, 0.35, 0.06],
+      telemetry: {
+        '06': '~$9,000/tonne density in 2024: >1,100 tonnes per $10M settled via warehouse load-out queues and 4–8 week ocean container freight.'
+      },
+      normieNotes: {
+        '06': 'Transferring $10M in physical copper in 2024 meant hauling over 1,100 metric tons out of warehouse queues onto slow ocean freighters—scoring 0.06 behind higher-density silver (0.07) and gold (0.10).'
+      }
     },
     XMR: {
       architecture: 'RandomX CPU PoW • 0.6 XMR Tail Emission / 1-BPS Normalized (2024)',
@@ -674,11 +848,24 @@ const HISTORICAL_ASSET_OVERRIDES: Record<
         'Launching via zero-premint KRC-20 inscriptions on 1-BPS Kaspa in June 2024, Geek Protocol scored 2.50 / 6.00 (Grade C-) under Carrier Subordination (M_overlay < M_L1).',
       scores: [0.65, 0.35, 0.55, 0.45, 0.25, 0.25]
     },
+    ORDI: {
+      architecture: 'BRC-20 Metaprotocol Inscription Overlay over Bitcoin L1 SHA-256d PoW (2024)',
+      conclusion:
+        'In 2024, operating as a fair-minted BRC-20 JSON inscription token dependent on off-chain indexers and 600-second Bitcoin carrier blocks, ORDI scored 2.45 / 6.00 (Grade C-) under Carrier Subordination.',
+      scores: [0.55, 0.35, 0.55, 0.5, 0.35, 0.15]
+    },
     LN: {
       architecture: 'Bitcoin Payment-Channel Overlay • Hub-and-Spoke Liquidity Era (2024)',
       conclusion:
-        'By 2024, rising custodial wallet usage and hub-and-spoke channel concentration compressed Lightning Network to 2.45 / 6.00 (Grade C-).',
-      scores: [0.55, 0.35, 0.55, 0.4, 0.3, 0.3]
+        'By 2024, rising custodial wallet usage and hub-and-spoke channel concentration compressed Lightning Network to 2.45 / 6.00 (Grade C-) under Bitcoin’s 2024 Carrier-Subordination curve.',
+      scores: [0.7, 0.35, 0.52, 0.38, 0.32, 0.18]
+    },
+    ZEC: {
+      architecture: 'Equihash PoW • NU6 Deferred Dev-Fund Lockbox + Orchard Halo 2 (2024)',
+      consensusFamily: 'ENERGY_ARBITRAGED_POW',
+      conclusion:
+        'In 2024—extending mandatory 20% coinbase miner extraction into the NU6 Deferred Dev Fund Lockbox and ZCG treasury at Block 2,726,400 alongside unpruneable Orchard nullifier bloat—Zcash scored 1.42 / 6.00 (Grade D-).',
+      scores: [0.0, 0.25, 0.35, 0.32, 0.25, 0.25]
     },
     DOGE: {
       architecture: 'Carrier-Subordinated Scrypt AuxPoW Over Litecoin • Post-DRC-20 Bloat (2024)',
@@ -740,6 +927,19 @@ function convertSnapshotToAuditData(
     };
   });
 
+  const projectedTotal = isZeroJoule ? 0 : snap.totalScore;
+  const syncedConclusion = synchronizeConclusionProseWithBubble(
+    snap.normieVerdictSummary || snap.verdictSummary || baseAudit.conclusion,
+    {
+      ticker: baseAudit.ticker,
+      name: baseAudit.name,
+      certainty: baseAudit.certainty,
+      totalScore: projectedTotal,
+      grade: snap.terminalGrade,
+      scores: invariants.map((inv) => Number(inv.score) || 0)
+    }
+  );
+
   const projectedBase: AuditData = {
     ...baseAudit,
     auditedAtTimelineYear: yearLabel,
@@ -752,15 +952,16 @@ function convertSnapshotToAuditData(
       snap.architecture ||
       `${snap.epochLabel} (${snap.dateOrHeight})`,
     grade: snap.terminalGrade,
-    totalScore: isZeroJoule ? 0 : snap.totalScore,
-    conclusion: snap.normieVerdictSummary || snap.verdictSummary || baseAudit.conclusion,
+    totalScore: projectedTotal,
+    conclusion: syncedConclusion,
     invariants
   };
 
+  const enforcedProjected = enforceEnergyArbitrageLawOnAudit(projectedBase);
   const numericMaxYear = /^\d{4}$/.test(yearLabel) ? Number(yearLabel) : undefined;
   return {
-    ...projectedBase,
-    geniusParagraphs: buildCanonicalGeniusParagraphs(projectedBase, {
+    ...enforcedProjected,
+    geniusParagraphs: buildCanonicalGeniusParagraphs(enforcedProjected, {
       maxYear: numericMaxYear
     })
   };
@@ -791,9 +992,7 @@ function applyYearOverrideSpec(
   const totalScore = isZeroJoule
     ? 0
     : Number(finalScores.reduce((acc, v) => acc + v, 0).toFixed(2));
-  const grade =
-    spec.gradeOverride ||
-    deriveGradeFromTotal(totalScore, finalScores[1], finalScores[0]);
+  const grade = deriveGradeFromTotal(totalScore, finalScores[1], finalScores[0]);
 
   const invariants: InvariantData[] = baseAudit.invariants.map((baseInv, idx) => {
     const id = (baseInv.id || `0${idx + 1}`) as '01' | '02' | '03' | '04' | '05' | '06';
@@ -835,19 +1034,30 @@ function applyYearOverrideSpec(
     };
   });
 
+  const syncedSpecConclusion = synchronizeConclusionProseWithBubble(spec.conclusion, {
+    ticker: baseAudit.ticker,
+    name: baseAudit.name,
+    certainty: baseAudit.certainty,
+    totalScore,
+    grade,
+    scores: [...finalScores]
+  });
+
   const projectedBase: AuditData = {
     ...baseAudit,
+    auditedAtTimelineYear: year,
     consensusFamily: spec.consensusFamily || baseAudit.consensusFamily,
     architecture: spec.architecture || `${baseAudit.architecture} (${year} State)`,
     grade,
     totalScore,
-    conclusion: spec.conclusion,
+    conclusion: syncedSpecConclusion,
     invariants
   };
 
+  const enforcedOverride = enforceEnergyArbitrageLawOnAudit(projectedBase);
   return {
-    ...projectedBase,
-    geniusParagraphs: buildCanonicalGeniusParagraphs(projectedBase, {
+    ...enforcedOverride,
+    geniusParagraphs: buildCanonicalGeniusParagraphs(enforcedOverride, {
       maxYear: Number(year)
     })
   };
@@ -861,7 +1071,7 @@ export function hasCuratedTimelineOverride(
   const tk = String(ticker || '').toUpperCase();
   if (!tk) return false;
   if (tk === 'USD') return true;
-  if (tk === 'BTC' && year === '2008') return true;
+  if (tk === 'BTC' && year === '2009') return true;
   if (tk === 'ETH' && (year === '2016' || year === '2020' || year === '2024')) return true;
   if (tk === 'KAS' && year === '2024') return true;
   return Boolean(HISTORICAL_ASSET_OVERRIDES[year]?.[tk]);
@@ -890,7 +1100,13 @@ export function projectAuditAtYear(
   const dedicatedSnap = Array.isArray(audit.historicalSnapshots)
     ? audit.historicalSnapshots.find((s) => s && s.epochId === dedicatedEpochId)
     : undefined;
-  if (dedicatedSnap) {
+  const isPoisonedZeroJouleBtc2009Snap =
+    ticker === 'BTC' &&
+    year === '2009' &&
+    Boolean(
+      dedicatedSnap && (!dedicatedSnap.foundationalMassValid || Number(dedicatedSnap.totalScore) <= 0)
+    );
+  if (dedicatedSnap && !isPoisonedZeroJouleBtc2009Snap) {
     return convertSnapshotToAuditData(
       audit,
       dedicatedSnap,
@@ -934,7 +1150,7 @@ export function projectAuditAtYear(
     if (postNixonFiat) {
       const postBrettonDateMap: Partial<Record<HistoricalYearKey, string>> = {
         '2000': '2000 (Post-Bretton Woods Unbacked Petrodollar Credit • E = 0)',
-        '2008': '2008 (Global Financial Crisis • TARP & QE1 Zero-Joule Bank Bailouts)',
+        '2009': '2009 (Post-GFC Bank Bailouts • $1.75T Fed QE1 Zero-Joule Monetization)',
         '2016': '2016 (Post-QE3 ZIRP Fiat Credit Expansion • E = 0)',
         '2020': '2020 (Pandemic Unlimited QE & 0.0% Bank Reserve Requirement • E = 0)',
         '2024': '2024 ($21T+ M2 Post-Bretton Woods Fiat Credit Ledger • E = 0)'
@@ -952,8 +1168,8 @@ export function projectAuditAtYear(
     }
   }
 
-  // 2. Exact 2008 Birth of Bitcoin Snapshot (6.00 / A+ Satoshi Cash Frontier)
-  if (ticker === 'BTC' && year === '2008') {
+  // 2. Exact 2009 Birth of Bitcoin Mainnet Snapshot (6.00 / A+ Satoshi Cash Frontier)
+  if (ticker === 'BTC' && year === '2009') {
     const mergedBtcSnaps = mergeHistoricalSnapshots(
       audit.historicalSnapshots,
       PRELOADED_AUDITS.BTC?.historicalSnapshots
@@ -966,16 +1182,16 @@ export function projectAuditAtYear(
         audit,
         {
           ...satoshiGenesisSnap,
-          dateOrHeight: 'Oct 31, 2008 Whitepaper — Genesis Release (Birth of Bitcoin)'
+          dateOrHeight: 'Jan 3, 2009 Block 0 — Dec 31, 2009 (Blocks 0 — 32,489 • Satoshi Cash Genesis)'
         },
-        '2008',
+        '2009',
         'LINEAR_POW',
-        'Satoshi SHA-256d Proof-of-Work Cash Genesis (Oct 31, 2008 Breakthrough • Sole Digital E > 0)'
+        'Satoshi SHA-256d Proof-of-Work Cash Genesis (Jan 3, 2009 Block 0 • Sole Digital E > 0)'
       );
     }
   }
 
-  // 3. Exact ETH Historical Phase Transitions (PoW D+ in 2016 & 2020 -> PoS F VOID in 2024)
+  // 3. Exact ETH Historical Phase Transitions (PoW D in 2016 & 2020 -> PoS F VOID in 2024)
   if (ticker === 'ETH') {
     const mergedSnaps = mergeHistoricalSnapshots(
       audit.historicalSnapshots,
@@ -988,11 +1204,27 @@ export function projectAuditAtYear(
       const eth2016Snap: HistoricalSnapshot = {
         ...postDaoSnap,
         dateOrHeight: 'Dec 2016 (Post-DAO Block 1,920,000 & Spurious Dragon)',
+        totalScore: 1.95,
+        terminalGrade: 'D',
+        normieVerdictSummary:
+          'Following the July 2016 Block 1,920,000 DAO bailout fork and Autumn 2016 Shanghai DoS forks, Ethereum continued burning real GPU electricity on Ethash Proof-of-Work—scoring 1.95 / 6.00 (Grade D) under its 72M genesis premine cap.',
+        verdictSummary:
+          'As of December 2016, Ethereum actively mined blocks via Ethash GPU Proof-of-Work while carrying its 72,009,990.5 ETH zero-joule genesis premine and July 20, 2016 Block 1,920,000 irregular DAO bailout sweep—calibrating at 1.95 / 6.00 (Grade D).',
         invariants: {
           ...postDaoSnap.invariants,
+          '02': {
+            ...postDaoSnap.invariants['02'],
+            score: 0.3
+          },
+          '03': {
+            ...postDaoSnap.invariants['03'],
+            score: 0.4,
+            telemetry:
+              'Block 1,920,000 irregular DAO balance sweep breached immutability precedent; EIP-150/EIP-161 Shanghai DoS forks active.'
+          },
           '05': {
             ...postDaoSnap.invariants['05'],
-            score: 0.15,
+            score: 0.25,
             telemetry:
               'Shared global EVM account trie exposed by June 2016 DAO reentrancy drain and Autumn 2016 Shanghai opcode DoS attacks.'
           },
@@ -1015,12 +1247,46 @@ export function projectAuditAtYear(
     }
 
     if (year === '2020' && postDaoSnap) {
+      const eth2020Snap: HistoricalSnapshot = {
+        ...postDaoSnap,
+        dateOrHeight: 'Dec 2020 (DeFi Summer Ethash PoW • Pre-BlockDAG / Pre-Merge)',
+        frontierContext: 'Pre-BlockDAG Sequential PoW Era (2020)',
+        totalScore: 1.8,
+        terminalGrade: 'D',
+        normieVerdictSummary:
+          'During 2020 DeFi Summer—prior to Kaspa’s November 2021 BlockDAG launch and September 2022 Proof-of-Stake Merge—Ethereum still burned real GPU/ASIC electricity on Ethash Proof-of-Work, calibrating at 1.80 / 6.00 (Grade D) under DeFi gas wars and its 72M genesis premine.',
+        verdictSummary:
+          'As of December 2020, prior to parallel BlockDAG mainnet launch (Nov 2021) and EIP-3675 PoS Merge (Sep 2022), Ethereum operated on Ethash Proof-of-Work (2 ETH Constantinople subsidy, 12.5M gas cap) encumbered by its 72M zero-joule premine, post-DAO precedent, and DeFi Priority Gas Auctions—scoring 1.80 / 6.00 (Grade D).',
+        invariants: {
+          ...postDaoSnap.invariants,
+          '02': {
+            ...postDaoSnap.invariants['02'],
+            score: 0.3
+          },
+          '03': {
+            ...postDaoSnap.invariants['03'],
+            score: 0.35,
+            telemetry:
+              'Post-DAO rollback precedent compounded by multi-terabyte DeFi archive state growth centralizing verification behind Infura RPCs.'
+          },
+          '05': {
+            ...postDaoSnap.invariants['05'],
+            score: 0.15,
+            telemetry:
+              'Shared sequential EVM account trie saturated by 2020 DeFi Summer Priority Gas Auctions and early MEV sandwich extraction.'
+          },
+          '06': {
+            ...postDaoSnap.invariants['06'],
+            score: 0.35,
+            frontierReference: '13s–15s Sequential PoW Frontier (Pre-BlockDAG 2020)',
+            telemetry:
+              '~13.3s sequential Ethash PoW blocks (12.5M gas cap, ~15–35 TPS) prior to November 2021 parallel BlockDAG launch; uncle work discarded (M < 1.0).'
+          }
+        }
+      };
       return convertSnapshotToAuditData(
         audit,
-        {
-          ...postDaoSnap,
-          dateOrHeight: 'Dec 2020 (DeFi Summer Ethash PoW • Pre-Merge)'
-        },
+        eth2020Snap,
         '2020',
         'ENERGY_ARBITRAGED_POW',
         'Ethash GPU/ASIC PoW • DeFi Gas Auction & Pre-Merge Era (2020)'
@@ -1041,7 +1307,7 @@ export function projectAuditAtYear(
     }
   }
 
-  // 4. Exact KAS 2024 1-BPS Pre-Covenant Snapshot (5.75 / A)
+  // 4. Exact KAS 2024 1-BPS Pre-Covenant Snapshot (5.70 / A)
   if (ticker === 'KAS' && year === '2024') {
     const mergedSnaps = mergeHistoricalSnapshots(
       audit.historicalSnapshots,
@@ -1081,10 +1347,20 @@ export function projectAuditAtYear(
         geniusParagraph
       };
     });
+    const syncedZeroConclusion = synchronizeConclusionProseWithBubble(audit.conclusion, {
+      ticker: audit.ticker,
+      name: audit.name,
+      certainty: audit.certainty,
+      totalScore: 0,
+      grade: 'F',
+      scores: [0, 0, 0, 0, 0, 0]
+    });
     const projectedZero: AuditData = {
       ...audit,
+      auditedAtTimelineYear: year,
       grade: 'F',
       totalScore: 0,
+      conclusion: syncedZeroConclusion,
       architecture: `${audit.architecture} (${year} Cohort)`,
       invariants: voidedInvariants
     };
@@ -1102,7 +1378,7 @@ export function projectAuditAtYear(
     '1913': 0.25,
     '1971': 0.22,
     '2000': 0.2,
-    '2008': 0.2,
+    '2009': 0.2,
     '2016': 0.25,
     '2020': 0.2,
     '2024': 0.08

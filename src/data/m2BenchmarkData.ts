@@ -677,13 +677,26 @@ const MACRO_HISTORICAL_MILESTONES: readonly MacroHistoricalMilestone[] = [
     year: 2008,
     tsMs: Date.UTC(2008, 9, 31),
     label: '2008',
-    event: '2008 GFC & Bitcoin Genesis Open',
+    event: '2008 GFC & Bitcoin Whitepaper',
     m2Trillions: 7.9485,
-    btcPrice: 0.05,
+    btcPrice: null,
     kasPrice: null,
     ethPrice: null,
     goldPrice: 865.0,
     spxPrice: 1411
+  },
+  {
+    id: '2009',
+    year: 2009,
+    tsMs: Date.UTC(2009, 0, 3),
+    label: '2009',
+    event: '2009 Bitcoin Genesis Block 0 & QE1 Open',
+    m2Trillions: 8.2685,
+    btcPrice: 0.05,
+    kasPrice: null,
+    ethPrice: null,
+    goldPrice: 879.0,
+    spxPrice: 931
   },
   {
     id: '2010',
@@ -857,7 +870,7 @@ const MACRO_HISTORICAL_MILESTONES: readonly MacroHistoricalMilestone[] = [
 ];
 
 const HISTORICAL_BTC_PRICE_CURVE: ReadonlyArray<{ tsMs: number; price: number }> = [
-  { tsMs: Date.UTC(2008, 9, 31), price: 0.05 },
+  { tsMs: Date.UTC(2009, 0, 3), price: 0.05 },
   { tsMs: BTC_GENESIS_JUL10_MS, price: 0.05 },
   { tsMs: Date.UTC(2013, 3, 15), price: 118.0 },
   { tsMs: Date.UTC(2013, 7, 15), price: 109.0 },
@@ -973,10 +986,11 @@ export function findHistoricalM2TrillionsAt(
 }
 
 const TIMELINE_STOP_MILESTONE_IDS: Record<string, string[]> = {
-  '1913': ['1913', '1944', '1971', '2000', '2008', '2016', '2020', '2024'],
-  '1971': ['1971', '1980', '2000', '2008', '2016', '2020', '2024'],
-  '2000': ['2000', '2008', '2013', '2016', '2020', '2022', '2024', '2025_MAY'],
-  '2008': ['2008', '2010', '2013', '2016', '2020', '2022', '2024', '2025_MAY'],
+  '1913': ['1913', '1944', '1971', '2000', '2009', '2016', '2020', '2024'],
+  '1971': ['1971', '1980', '2000', '2009', '2016', '2020', '2024'],
+  '2000': ['2000', '2009', '2013', '2016', '2020', '2022', '2024', '2025_MAY'],
+  '2009': ['2009', '2010', '2013', '2016', '2020', '2022', '2024', '2025_MAY'],
+  '2008': ['2009', '2010', '2013', '2016', '2020', '2022', '2024', '2025_MAY'],
   '2016': ['2016', '2017', '2020', '2021', '2022', '2024', '2025_MAY', '2026_MAY'],
   '2020': ['2020', '2021', '2022', '2024', '2024_NOV', '2025_MAY', '2026_MAY'],
   '2024': ['2024', '2024_NOV', '2025_MAY', '2025_NOV', '2026_MAY'],
@@ -998,9 +1012,10 @@ export function resolveBenchmarkSeriesForTimeline(
   timelineYear: string | null | undefined,
   horizon: MacroM2HorizonKey
 ): M2ChartPoint[] {
-  const cleanYear = String(timelineYear || 'PRESENT')
+  const rawCleanYear = String(timelineYear || 'PRESENT')
     .trim()
     .toUpperCase();
+  const cleanYear = rawCleanYear === '2008' ? '2009' : rawCleanYear;
 
   // Rolling windows on PRESENT use the live dataset rolling series directly
   if (cleanYear === 'PRESENT' && horizon !== 'ALL_TIME') {
@@ -1051,7 +1066,7 @@ export function resolveBenchmarkSeriesForTimeline(
   // At historical Time Machine stops, only assets that existed by numericStopYear are active
   const allowKas = !isHistoricalStop || numericStopYear >= 2021;
   const allowEth = !isHistoricalStop || numericStopYear >= 2015;
-  const allowBtcFromStart = !isHistoricalStop || numericStopYear >= 2008;
+  const allowBtcFromStart = !isHistoricalStop || numericStopYear >= 2009;
 
   const startMilestone = chosenMilestones[0];
   const m2Base = startMilestone.m2Trillions;
@@ -1217,9 +1232,10 @@ export function computeM2AssetSummaries(
   const m2Pct = (m2Mult - 1) * 100;
 
   const hasExplicitTimeline = timelineYear !== undefined && timelineYear !== null;
-  const cleanYear = String(timelineYear || 'PRESENT')
+  const rawCleanYear = String(timelineYear || 'PRESENT')
     .trim()
     .toUpperCase();
+  const cleanYear = rawCleanYear === '2008' ? '2009' : rawCleanYear;
   const isHistoricalStop = hasExplicitTimeline && cleanYear !== 'PRESENT';
   const numericYear = isHistoricalStop ? Number(cleanYear) : 2026;
 
@@ -1341,7 +1357,7 @@ export function computeM2AssetSummaries(
           btcAvailable && btcFirstActive && btcFirstActive.tsMs > first.tsMs
             ? `Since ${btcFirstActive.label}`
             : undefined,
-        launchNote: !btcAvailable ? `Pre-Genesis in ${cleanYear} (Oct '08)` : undefined
+        launchNote: !btcAvailable ? `Pre-Genesis in ${cleanYear} (Jan '09)` : undefined
       }
     );
 

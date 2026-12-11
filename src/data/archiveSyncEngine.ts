@@ -12,9 +12,11 @@ import {
   deriveGradeFromTotal,
   enforceEnergyArbitrageLawOnAudit,
   formatScore,
+  inspectSecretRubricCompliance,
   mergeHistoricalSnapshots,
   sanitizeInvLogsMap,
   stripTrailingDash,
+  synchronizeConclusionProseWithBubble,
   type AuditData,
   type ConsensusFamily,
   type GroundingSource,
@@ -488,6 +490,25 @@ export function filterSyncableBrowserAudits(params: {
   };
 }
 
+function hashArchiveProseSignature(audit: AuditData): string {
+  const pieces: string[] = [
+    String(audit.name || '').trim(),
+    stripTrailingDash(audit.conclusion || '')
+  ];
+  for (let i = 0; i < 6; i++) {
+    const inv = audit.invariants?.[i];
+    pieces.push(stripTrailingDash(inv?.geniusParagraph || ''));
+    pieces.push(stripTrailingDash(inv?.paragraph || ''));
+  }
+  const joined = pieces.join('\u001F');
+  let h = 0x811c9dc5;
+  for (let i = 0; i < joined.length; i++) {
+    h ^= joined.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
+
 export function computeAuditSyncFingerprint(
   audit: AuditData | null | undefined,
   flatInvLogs?: Record<string, InvariantLogEntry[]> | null
@@ -498,9 +519,11 @@ export function computeAuditSyncFingerprint(
     .slice(0, 6)
     .map((inv) => `${inv.id}:${Number(inv.score || 0).toFixed(2)}:${inv.lastSingleAuditAt || ''}`)
     .join(',');
-  const snapCount = Array.isArray(audit.historicalSnapshots)
-    ? audit.historicalSnapshots.length
-    : 0;
+  const snapSig = Array.isArray(audit.historicalSnapshots)
+    ? audit.historicalSnapshots
+        .map((s) => `${s?.epochId || ''}:${Number(s?.totalScore || 0).toFixed(2)}`)
+        .join(',')
+    : '';
   const logs = extractTickerArchivedInvLogs(tk, flatInvLogs, audit.archivedInvLogs);
   const logSig = INVARIANT_IDS.map((id) => {
     const arr = logs[id] || [];
@@ -508,7 +531,8 @@ export function computeAuditSyncFingerprint(
   })
     .filter(Boolean)
     .join(';');
-  return `${tk}|${audit.grade}|${Number(audit.totalScore || 0).toFixed(2)}|${audit.lastFreshAuditAt || ''}|snaps:${snapCount}|${invScores}|logs:${logSig}`;
+  const proseSig = hashArchiveProseSignature(audit);
+  return `${tk}|${audit.grade}|${Number(audit.totalScore || 0).toFixed(2)}|prose:${proseSig}|snaps:${snapSig}|${invScores}|logs:${logSig}`;
 }
 
 /**
@@ -532,6 +556,16 @@ export function computeUnsyncedBrowserTickers(params: {
     const localFp = computeAuditSyncFingerprint(localAudit, params.flatInvLogs);
     const remoteFp = computeAuditSyncFingerprint(remote, null);
     if (localFp === remoteFp) {
+      return;
+    }
+
+    const localCompliant = inspectSecretRubricCompliance(localAudit).compliant;
+    const remoteCompliant = inspectSecretRubricCompliance(remote).compliant;
+    if (localCompliant && !remoteCompliant) {
+      unsynced.push(tk);
+      return;
+    }
+    if (!localCompliant && remoteCompliant) {
       return;
     }
 
@@ -586,15 +620,20 @@ export function mergeTwoSharedAuditRecords(
     });
   }
 
+  const existingCompliant = inspectSecretRubricCompliance(existing).compliant;
+  const incomingCompliant = inspectSecretRubricCompliance(incoming).compliant;
+
   const existingRev = Number(existing.archiveRevision) || 0;
   const incomingRev = Number(incoming.archiveRevision) || 0;
   const existingMs = Number(existing.archivedAtMs) || 0;
   const incomingMs = Number(incoming.archivedAtMs) || 0;
 
   const preferIncoming =
-    incomingRev > existingRev ||
-    (incomingRev === existingRev && incomingMs >= existingMs) ||
-    (!existing.lastFreshAuditAt && Boolean(incoming.lastFreshAuditAt));
+    incomingCompliant !== existingCompliant
+      ? incomingCompliant
+      : incomingRev > existingRev ||
+        (incomingRev === existingRev && incomingMs >= existingMs) ||
+        (!existing.lastFreshAuditAt && Boolean(incoming.lastFreshAuditAt));
 
   const winner = preferIncoming ? incoming : existing;
   const runnerUp = preferIncoming ? existing : incoming;
@@ -636,10 +675,12 @@ export function mergeTwoSharedAuditRecords(
 
   const cleanedWinner: AuditData = { ...winner };
   delete cleanedWinner.whitepaperSource;
+  const usesSecretTemplate = Boolean(winner.usesSecretTemplate || runnerUp.usesSecretTemplate);
 
   return enforceEnergyArbitrageLawOnAudit({
     ...cleanedWinner,
     isArchived: true,
+    ...(usesSecretTemplate ? { usesSecretTemplate: true } : {}),
     queryAliases: Array.from(aliasSet).slice(0, 20),
     ...(Object.keys(mergedLogs).length > 0 ? { archivedInvLogs: mergedLogs } : {}),
     ...(mergedSnaps && mergedSnaps.length > 0 ? { historicalSnapshots: mergedSnaps } : {})
@@ -777,6 +818,16 @@ export function buildServerUpdatedAuditFromInvariantResult(params: {
       ? 'LINEAR_POW'
       : baseAudit.consensusFamily;
 
+  const nextScores = nextInvariants.map((item) => Number(item.score) || 0);
+  const nextConclusion = synchronizeConclusionProseWithBubble(baseAudit.conclusion || '', {
+    ticker: tk,
+    name: baseAudit.name,
+    certainty: baseAudit.certainty,
+    totalScore: nextTotal,
+    grade: nextGrade,
+    scores: nextScores
+  });
+
   const baseParas = [...getGeniusForensicParagraphs(baseAudit)];
   if (baseParas.length === 6) {
     if (invIdx >= 0 && invIdx <= 5) {
@@ -799,17 +850,14 @@ export function buildServerUpdatedAuditFromInvariantResult(params: {
         }
       );
     }
-    if (Math.abs(nextTotal - prevTotal) > 0.001) {
-      baseParas[5] = baseAudit.usesSecretTemplate
-        ? `${baseParas[5]} (Recalibrated total: ${formatScore(nextTotal)} / 6.00 — Grade ${nextGrade}.)`
-        : `Evaluating these findings through the GRADE evidence certainty framework yields a ${
-            baseAudit.certainty || 'HIGH CERTAINTY'
-          } rating across all six physical invariants (${nextInvariants
-            .map((i) => `${i.id}: ${formatScore(i.score)}`)
-            .join(', ')}), resulting in a recalibrated score of ${formatScore(
-            nextTotal
-          )} out of 6.00 and a compliance grade of ${nextGrade}.`;
-    }
+    baseParas[5] = synchronizeConclusionProseWithBubble(baseParas[5], {
+      ticker: tk,
+      name: baseAudit.name,
+      certainty: baseAudit.certainty,
+      totalScore: nextTotal,
+      grade: nextGrade,
+      scores: nextScores
+    });
   }
 
   const mergedSources = [...(params.sources || []), ...(baseAudit.freshSources || [])].filter(
@@ -824,6 +872,7 @@ export function buildServerUpdatedAuditFromInvariantResult(params: {
     ticker: tk,
     consensusFamily: nextFamily,
     invariants: nextInvariants,
+    conclusion: nextConclusion,
     totalScore: nextTotal,
     grade: nextGrade,
     geniusParagraphs: baseParas.length === 6 ? baseParas : baseAudit.geniusParagraphs,

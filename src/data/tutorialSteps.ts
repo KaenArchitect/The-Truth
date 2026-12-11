@@ -155,7 +155,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     targetId: 'time-machine',
     title: '5. Thermodynamic Time Machine (1913 → Present)',
     summary:
-      'Scrub across eight historical monetary epochs (1913, 1971, 2000, 2008, 2016, 2020, 2024, and Present) to evaluate every asset and cohort strictly within its era.',
+      'Scrub across eight historical monetary epochs (1913, 1971, 2000, 2009, 2016, 2020, 2024, and Present) to evaluate every asset and cohort strictly within its era.',
     instructions: [
       'Click or drag any year stop—or click and hold the active year pill—to inspect monetary shifts like the 1971 gold severance or 2016 Proof-of-Work Ethereum.',
       'Protocols that had not launched yet automatically filter out, while active assets re-score using era-authentic consensus rules (e.g., $ETH in 2016 vs. Present).',

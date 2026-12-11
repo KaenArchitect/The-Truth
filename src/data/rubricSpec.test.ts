@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   type AuditData,
   type InvariantData,
@@ -7,6 +9,7 @@ import {
   buildCanonicalSingleInvariantEssayParagraph,
   buildHistoricalEpochGeniusEssayParagraphs,
   buildHistoricalEpochInvariantProse,
+  buildHistoricalEpochNormieEssayParagraphs,
   canonicalizeAuditsCollection,
   clampSingleInvariantByPhysics,
   coerceDisplayText,
@@ -15,10 +18,12 @@ import {
   deriveGradeFromTotal,
   enforceEnergyArbitrageLawOnAudit,
   evaluateThermodynamicGate,
+  extractTerminalGradeFromProse,
   formatEpochScrubberLabel,
   getGradeAccent,
   getHarmonizedScoreStyle,
   getScoreStyle,
+  inspectSecretRubricCompliance,
   inspectStreamedAuditProgress,
   hasUncappedPerpetualDilution,
   isAuxPowMergedMinedAsset,
@@ -34,8 +39,13 @@ import {
   sortAuditTickersByGrade,
   type HistoricalSnapshot
 } from './rubricSpec.ts';
-import { PRELOADED_AUDITS } from './preloadedAudits.ts';
+import {
+  PRELOADED_AUDITS,
+  getGeniusForensicParagraphs,
+  getNormieForensicParagraphs
+} from './preloadedAudits.ts';
 import { partitionTickersByEcosystem } from './auditProvenance.ts';
+import { projectAuditAtYear, type GlobalTimelineYear } from './globalTimeMachine.ts';
 
 function makeDummyInvariants(scores: [number, number, number, number, number, number]): InvariantData[] {
   const ids = ['01', '02', '03', '04', '05', '06'];
@@ -749,8 +759,8 @@ test('isInvariantVoidUnanchored and PRELOADED_AUDITS historicalSnapshots cover E
   assert.equal(ethSnaps[0].totalScore, 2.3);
   assert.equal(ethSnaps[0].terminalGrade, 'D+');
   assert.equal(ethSnaps[0].invariants['06'].frontierReference, '13–15s Sequential PoW Frontier');
-  assert.equal(ethSnaps[1].totalScore, 1.65);
-  assert.equal(ethSnaps[1].terminalGrade, 'D+');
+  assert.equal(ethSnaps[1].totalScore, 1.6);
+  assert.equal(ethSnaps[1].terminalGrade, 'D-');
   assert.equal(ethSnaps[1].invariants['06'].frontierReference, 'KAS 1 BPS GHOSTDAG (Nov 2021+)');
   assert.equal(ethSnaps[2].totalScore, 0.0);
   assert.equal(ethSnaps[2].terminalGrade, 'F');
@@ -762,14 +772,14 @@ test('isInvariantVoidUnanchored and PRELOADED_AUDITS historicalSnapshots cover E
   assert.equal(btcSnaps.length, 2);
   assert.equal(btcSnaps[0].totalScore, 6.0);
   assert.equal(btcSnaps[0].terminalGrade, 'A+');
-  assert.equal(btcSnaps[1].totalScore, 4.25);
+  assert.equal(btcSnaps[1].totalScore, 4.4);
   assert.equal(btcSnaps[1].terminalGrade, 'B+');
 
   const kasSnaps = PRELOADED_AUDITS.KAS.historicalSnapshots || [];
   assert.equal(kasSnaps.length, 3);
   assert.deepEqual(
     kasSnaps.map((s) => s.totalScore),
-    [5.75, 5.8, 6.0]
+    [5.7, 5.8, 6.0]
   );
   assert.deepEqual(
     kasSnaps.map((s) => s.terminalGrade),
@@ -958,8 +968,8 @@ test('Curve-Based Carrier Subordination scales sovereign L2 ceilings by L1 grade
   assert.equal(kasCurve.maxGrade, 'A+');
 
   const kas2024Curve = computeCarrierSubordinationCurve('KAS', { timelineYear: '2024' });
-  assert.equal(kas2024Curve.carrierGrade, 'A+');
-  assert.ok(kas2024Curve.maxTotalScore >= 5.3 && kas2024Curve.maxTotalScore < 5.75);
+  assert.equal(kas2024Curve.carrierGrade, 'A');
+  assert.ok(kas2024Curve.maxTotalScore >= 5.3 && kas2024Curve.maxTotalScore < 5.7);
   assert.equal(kas2024Curve.maxGrade, 'A');
 
   const btcCurve = computeCarrierSubordinationCurve(PRELOADED_AUDITS.BTC);
@@ -1106,5 +1116,438 @@ test('Curve-Based Carrier Subordination scales sovereign L2 ceilings by L1 grade
   assert.equal(canonicalArchive.IGRA.grade, 'D+');
 });
 
+test('Normie and Genius full-audit paragraphs always match harmonic bubble grades & scores across all 25 preloaded assets and all 8 Time Machine years, and Normie follows the shorter 6-paragraph Secret structure', () => {
+  const timelineYears: GlobalTimelineYear[] = [
+    '1913',
+    '1971',
+    '2000',
+    '2009',
+    '2016',
+    '2020',
+    '2024',
+    'PRESENT'
+  ];
 
+  for (const year of timelineYears) {
+    for (const [tk, base] of Object.entries(PRELOADED_AUDITS)) {
+      const projected = projectAuditAtYear(base, year);
+      if (!projected) continue;
 
+      const geniusParas = getGeniusForensicParagraphs(projected);
+      const normieParas = getNormieForensicParagraphs(projected);
+
+      assert.equal(geniusParas.length, 6, `${tk}@${year} Genius essay must have 6 paragraphs`);
+      assert.equal(normieParas.length, 6, `${tk}@${year} Normie essay must have 6 paragraphs`);
+
+      // Secret structure opening cadences on Normie paragraphs 1–6
+      assert.match(normieParas[0], /^Evaluating\b/i, `${tk}@${year} Normie P1 opens with Evaluating`);
+      assert.match(
+        normieParas[1],
+        /^(At the second physical invariant|This [^.]*Thermodynamic Cost Floor)/i,
+        `${tk}@${year} Normie P2 opens with Cost Floor frame`
+      );
+      assert.match(
+        normieParas[2],
+        /^(Because [^.]*Historical Immutability|On Historical Immutability|Examining Historical Immutability)/i,
+        `${tk}@${year} Normie P3 opens with Historical Immutability frame`
+      );
+      assert.match(
+        normieParas[3],
+        /^Under (the stress of )?a wartime/i,
+        `${tk}@${year} Normie P4 opens with wartime partition frame`
+      );
+      assert.match(
+        normieParas[4],
+        /^Examining [^.]*State Machine Topology/i,
+        `${tk}@${year} Normie P5 opens with combined State Machine Topology + Velocity frame`
+      );
+      assert.match(
+        normieParas[5],
+        /^Evaluating these findings through the GRADE evidence certainty framework/i,
+        `${tk}@${year} Normie P6 opens with GRADE evidence certainty framework`
+      );
+
+      // Paragraphs 1-5 never leak inline "(X.XX / 1.00)" score spoilers in Normie Mode
+      for (let i = 0; i < 5; i++) {
+        assert.doesNotMatch(
+          normieParas[i],
+          /\b\d\.\d{2}\s*\/\s*1\.00\b/,
+          `${tk}@${year} Normie P${i + 1} must not contain inline / 1.00 score parentheticals`
+        );
+      }
+
+      // Normie P5 never injects unsolicited "In contrast, Kaspa..." shills
+      assert.doesNotMatch(
+        normieParas[4],
+        /\bIn contrast,\s*Kaspa/i,
+        `${tk}@${year} Normie P5 must not append unsolicited Kaspa contrast`
+      );
+
+      // Normie P6 follows the Secret GRADE named-invariant rollcall architecture
+      assert.match(
+        normieParas[5],
+        /Across the six thermodynamic invariants,\s+.+scores\s+\d\.\d{2}\s+on Existential Sovereignty,\s+\d\.\d{2}\s+on Thermodynamic Cost Floor,\s+\d\.\d{2}\s+on Historical Immutability,\s+\d\.\d{2}\s+on Dynamic Availability,\s+\d\.\d{2}\s+on State Machine Topology,\s+and\s+\d\.\d{2}\s+on Thermodynamic Velocity/,
+        `${tk}@${year} Normie P6 must spell out all six named invariants in the Secret prose rollcall`
+      );
+
+      if (year === 'PRESENT') {
+        const geniusLen = geniusParas.join('\n\n').length;
+        const normieLen = normieParas.join('\n\n').length;
+        assert.ok(
+          normieLen < geniusLen,
+          `${tk} Normie full audit (${normieLen} chars) must be shorter than Genius full audit (${geniusLen} chars)`
+        );
+      }
+
+      // Exact bottom grade and total score match against harmonic bubble in BOTH Genius and Normie
+      const expectedTotal = projected.totalScore.toFixed(2);
+      assert.equal(
+        extractTerminalGradeFromProse(geniusParas[5]),
+        projected.grade,
+        `${tk}@${year} Genius P6 bottom grade must equal bubble grade ${projected.grade}`
+      );
+      assert.equal(
+        extractTerminalGradeFromProse(normieParas[5]),
+        projected.grade,
+        `${tk}@${year} Normie P6 bottom grade must equal bubble grade ${projected.grade}`
+      );
+      assert.ok(
+        geniusParas[5].includes(expectedTotal),
+        `${tk}@${year} Genius P6 must state exact bubble total ${expectedTotal}`
+      );
+      assert.ok(
+        normieParas[5].includes(expectedTotal),
+        `${tk}@${year} Normie P6 must state exact bubble total ${expectedTotal}`
+      );
+
+      // Historical epoch scrubber snapshots also match in both Genius and Normie
+      if (year === 'PRESENT' && Array.isArray(projected.historicalSnapshots)) {
+        for (const rawSnap of projected.historicalSnapshots) {
+          const snap = evaluateThermodynamicGate(rawSnap);
+          const epochGenius = buildHistoricalEpochGeniusEssayParagraphs(projected, snap);
+          const epochNormie = buildHistoricalEpochNormieEssayParagraphs(projected, snap);
+          assert.equal(epochGenius.length, 6);
+          assert.equal(epochNormie.length, 6);
+          assert.equal(extractTerminalGradeFromProse(epochGenius[5]), snap.terminalGrade);
+          assert.equal(extractTerminalGradeFromProse(epochNormie[5]), snap.terminalGrade);
+        }
+      }
+    }
+  }
+});
+
+test('Clamped and hallucinated LLM conclusion grades (colon Grade, prose-by-name scores, capping-at-D+ on D score, and zero-joule carrier clamps) always synchronize to the exact harmonic bubble grade', () => {
+  // Case A: AuxPoW chain (QBT-style) where Gemini writes prose-by-name scores (3.80 / C+) before AuxPoW clamp (2.83 / C-)
+  const clampedQbt = normalizeAuditPayload(
+    {
+      ticker: 'QBT',
+      name: 'Qbit',
+      consensusFamily: 'LINEAR_POW',
+      isUpperLayerOverlayOrChannel: true,
+      carrierLayerOneVelocityCap: 0.2,
+      hasGenesisPremineOrVcOrIco: false,
+      hasProtocolDevTaxOrKillSwitch: false,
+      architecture: 'Post-Quantum SHA-256 AuxPoW Merged-Mined UTXO Ledger',
+      grade: 'C+',
+      totalScore: 3.8,
+      certainty: 'HIGH CERTAINTY',
+      conclusion:
+        'Evaluating these findings through the GRADE evidence certainty framework yields a High Certainty rating across Qbit-Org/qbit. Across the six thermodynamic invariants, Qbit scores 0.90 for Existential Sovereignty, 0.55 for Thermodynamic Cost Floor, 0.75 for Historical Immutability, 0.70 for Dynamic Availability, 0.65 for State Machine Topology, and 0.25 for Thermodynamic Velocity, yielding a total score of 3.80 out of 6.00 and a compliance grade of C+. Qbit is a genuine post-quantum UTXO ledger constrained by AuxPoW template coupling.',
+      invariants: makeDummyInvariants([0.9, 0.55, 0.75, 0.7, 0.65, 0.25])
+    },
+    'QBT',
+    'QBT',
+    null,
+    [],
+    null,
+    false,
+    { preserveSecretGeniusProse: true }
+  );
+  assert.equal(clampedQbt.grade, 'C-');
+  assert.equal(clampedQbt.totalScore, 2.8);
+  assert.equal(extractTerminalGradeFromProse(clampedQbt.conclusion), 'C-');
+  assert.equal(extractTerminalGradeFromProse(getGeniusForensicParagraphs(clampedQbt)[5]), 'C-');
+  assert.equal(extractTerminalGradeFromProse(getNormieForensicParagraphs(clampedQbt)[5]), 'C-');
+  assert.ok(!clampedQbt.conclusion.includes('3.80 out of 6.00'));
+  assert.ok(clampedQbt.conclusion.includes('2.80 out of 6.00'));
+  assert.ok(clampedQbt.conclusion.includes('0.75 for Existential Sovereignty'));
+  assert.ok(clampedQbt.conclusion.includes('0.35 for Thermodynamic Cost Floor'));
+
+  // Case B: Dev-taxed chain (ZKAS-style) scoring 1.78 (Grade D) where Gemini mistakenly wrote "capping its terminal compliance grade at D+"
+  const zkasCached = enforceEnergyArbitrageLawOnAudit(
+    makeDummyAudit(
+      {
+        ticker: 'ZKAS',
+        name: 'ZKas',
+        consensusFamily: 'ENERGY_ARBITRAGED_POW',
+        architecture: '1-BPS GHOSTDAG + Orchard Shielded Pool (5% Front-Loaded Dev Tax)',
+        grade: 'D',
+        totalScore: 1.78,
+        conclusion:
+          'Evaluating ZKas (ZKAS) through the GRADE evidence certainty framework yields a High Certainty rating. Its front-loaded coinbase tax triggers the Sovereignty-Compromise & Energy-Arbitrage Law (01: 0.00, 02: 0.20, 03: 0.55, 04: 0.50, 05: 0.35, 06: 0.18), scoring 1.78 out of 6.00 and capping its terminal compliance grade at D+.'
+      },
+      [0, 0.2, 0.55, 0.5, 0.35, 0.18]
+    )
+  );
+  assert.equal(zkasCached.grade, 'D');
+  assert.equal(extractTerminalGradeFromProse(zkasCached.conclusion), 'D');
+  assert.equal(extractTerminalGradeFromProse(getGeniusForensicParagraphs(zkasCached)[5]), 'D');
+  assert.equal(extractTerminalGradeFromProse(getNormieForensicParagraphs(zkasCached)[5]), 'D');
+  assert.ok(!/grade at D\+/.test(zkasCached.conclusion));
+
+  // Case C: Already-clamped cached DOGE with colon format "Terminal Compliance Grade: B." and "02 Cost Floor = 0.78"
+  const colonDoge = enforceEnergyArbitrageLawOnAudit(
+    makeDummyAudit(
+      {
+        ticker: 'DOGE',
+        name: 'Dogecoin',
+        consensusFamily: 'LINEAR_POW',
+        isUpperLayerOverlayOrChannel: true,
+        architecture: 'Scrypt AuxPoW Merged-Mined with Litecoin • 10,000 DOGE/min Uncapped Tail',
+        grade: 'C-',
+        totalScore: 2.63,
+        conclusion:
+          'Dogecoin passes as a Scrypt AuxPoW network. Individual scores: 01 Sovereignty = 0.90; 02 Cost Floor = 0.78; 03 Immutability = 0.85; 04 Availability = 0.70; 05 State Topology = 0.60; 06 Velocity = 0.40. Total Score: 2.63 / 6.00 - Terminal Compliance Grade: B.'
+      },
+      [0.75, 0.25, 0.5, 0.5, 0.45, 0.18]
+    )
+  );
+  assert.equal(colonDoge.grade, 'C-');
+  assert.equal(extractTerminalGradeFromProse(colonDoge.conclusion), 'C-');
+  assert.equal(extractTerminalGradeFromProse(getGeniusForensicParagraphs(colonDoge)[5]), 'C-');
+  assert.equal(extractTerminalGradeFromProse(getNormieForensicParagraphs(colonDoge)[5]), 'C-');
+  assert.ok(colonDoge.conclusion.includes('02 Cost Floor = 0.25'));
+  assert.ok(colonDoge.conclusion.includes('Terminal Compliance Grade: C-'));
+
+  // Case D: Zero-joule L2 overlay clamped to 0.00 / F reconciles stale "1.85 out of 6.00 ... Grade D"
+  const zeroJouleOverlay = enforceEnergyArbitrageLawOnAudit(
+    makeDummyAudit(
+      {
+        ticker: 'OP',
+        name: 'Optimism',
+        consensusFamily: 'ZERO_JOULE_BFT',
+        isUpperLayerOverlayOrChannel: true,
+        architecture: 'OP Stack Rollup on Ethereum PoS',
+        grade: 'D',
+        totalScore: 1.85,
+        conclusion:
+          'Optimism scores 1.85 out of 6.00 (01: 0.00, 02: 0.00, 03: 0.45, 04: 0.50, 05: 0.45, 06: 0.45), earning a compliance grade of D.'
+      },
+      [0, 0, 0.45, 0.5, 0.45, 0.45]
+    )
+  );
+  assert.equal(zeroJouleOverlay.grade, 'F');
+  assert.equal(zeroJouleOverlay.totalScore, 0);
+  assert.equal(extractTerminalGradeFromProse(zeroJouleOverlay.conclusion), 'F');
+  assert.equal(extractTerminalGradeFromProse(getGeniusForensicParagraphs(zeroJouleOverlay)[5]), 'F');
+  assert.equal(extractTerminalGradeFromProse(getNormieForensicParagraphs(zeroJouleOverlay)[5]), 'F');
+  assert.ok(zeroJouleOverlay.conclusion.includes('0.00 out of 6.00'));
+
+  // Decimal numbers (6.00, 0.85 KB) and codebase path parentheticals never split into numeric fragments in Normie essays
+  for (const sample of [clampedQbt, zkasCached, colonDoge, zeroJouleOverlay]) {
+    const normieParas = getNormieForensicParagraphs(sample);
+    assert.equal(normieParas.length, 6);
+    for (const p of normieParas) {
+      assert.ok(!/\.\s+\d{2}\b/.test(p), `Unexpected decimal split fragment in Normie paragraph: ${p}`);
+    }
+  }
+
+  // Case E: Secret-structured archived audit (even without explicit usesSecretTemplate flag) preserves pure Genius prose without Kaspa shills and produces shorter Secret-structured Normie prose
+  const secretStyleInvs = [
+    {
+      id: '01',
+      shortName: 'Sovereignty',
+      title: 'Existential Sovereignty & Entity Decoupling',
+      telemetry: '0% Premine | SHA-256 AuxPoW',
+      score: 0.75,
+      quickSummary: 'Zero premine and zero dev tax, tempered by parent SHA-256 pool template coupling.',
+      paragraph: 'Evaluating Qbit requires examining its genesis launch. Qbit launched with zero premine and zero coinbase tax, bounded by SHA-256 merged-mining pool templates.',
+      geniusParagraph:
+        'Evaluating Qbit ($QBT) as a post-quantum ledger requires examining its genesis discipline and mining independence. At the foundational layer of Existential Sovereignty and Entity Decoupling, Qbit launched with an immaculate zero-premine, zero-ICO, zero-VC genesis block and enforces zero protocol developer tax across Qbit-Org/qbit consensus rules, though reliance on shared SHA-256 parent pool templates introduces external work-template coupling across large industrial mining pools without granting any foundation freeze or upgrade admin key.',
+      receipts: ['Qbit-Org/qbit src/chainparams.cpp (0 Premine)', 'SHA-256 AuxPoW Template Coupling']
+    },
+    {
+      id: '02',
+      shortName: 'Cost Floor',
+      title: 'Thermodynamic Cost Floor (E > 0)',
+      telemetry: 'SHA-256 AuxPoW | 21M Cap',
+      score: 0.35,
+      quickSummary: 'Capped 21M supply backed by SHA-256 work, subordinated by zero-marginal-joule AuxPoW stamping.',
+      paragraph: 'This genesis structure directly shapes its Thermodynamic Cost Floor (E > 0). Parent SHA-256 pools can stamp auxiliary headers at near-zero marginal electricity.',
+      geniusParagraph:
+        'This genesis discipline directly informs Qbit’s Thermodynamic Cost Floor (E > 0) under Landauer’s physical erasure bound. While Qbit enforces a hard 21,000,000 QBT supply cap with zero zero-joule insider minting, enabling auxiliary SHA-256 merged mining allows external parent pools to stamp CAuxPow headers from existing Bitcoin work templates at zero marginal electrical expenditure above baseline SHA-256 hashing, preventing Qbit from commanding an isolated algorithm-dominant ASIC energy wall.',
+      receipts: ['21,000,000 QBT Hard Supply Cap', 'CAuxPow Zero-Marginal-Joule Parent Work Reuse']
+    },
+    {
+      id: '03',
+      shortName: 'Immutability',
+      title: 'Historical Immutability & Arrow of Time',
+      telemetry: 'P2MR Post-Quantum Hash Proofs',
+      score: 0.6,
+      quickSummary: 'Post-quantum hash signatures protect spent history, bounded by minority SHA-256 hash share.',
+      paragraph: 'Because Qbit commits every block through cumulative SHA-256 proof-of-work, its Historical Immutability rests on hash-based signatures and parent-chain AuxPoW proofs.',
+      geniusParagraph:
+        'Because Qbit anchors every state transition through cumulative SHA-256 header work, its Historical Immutability and the Physical Arrow of Time combine stateless hash-based post-quantum witness commitments with full header-chain verification from genesis. This eliminates elliptic-curve Shor vulnerability on resting UTXOs, yet minority share of the global SHA-256 ASIC fleet leaves deep historical finality bounded by external majority hash economics and parent-coinbase Merkle inclusion proofs.',
+      receipts: ['Stateless Hash-Based PQC Witness Commitments', 'Full Genesis Header Verification']
+    },
+    {
+      id: '04',
+      shortName: 'Availability',
+      title: 'Dynamic Availability (Wartime Partition)',
+      telemetry: '60s Target | Per-Window DAA',
+      score: 0.5,
+      quickSummary: 'Continues mining on both sides of a fiber cut without BFT halt walls, subject to nChainWork resplice.',
+      paragraph: 'Under the stress of a wartime network partition, Qbit continues producing blocks across isolated shards without validator quorum halts.',
+      geniusParagraph:
+        'Under the stress of a wartime network partition—such as severed transoceanic fiber cables or BGP routing blackholes—Qbit’s Dynamic Availability avoids the 33.4% quorum halt wall of Proof-of-Stake BFT committees by continuing permissionless PoW block production on every isolated shard. Pre-partition UTXOs remain intact, though auxiliary template lag and sequential nChainWork chain-selection orphan lower-work partition blocks once global connectivity resplices.',
+      receipts: ['Permissionless PoW Partition Liveness', 'Sequential nChainWork Resplice Rule']
+    },
+    {
+      id: '05',
+      shortName: 'State Topology',
+      title: 'State Machine Topology',
+      telemetry: 'P2MR UTXO | ~7.85 KB PQC Witness',
+      score: 0.45,
+      quickSummary: 'Clean stateless P2MR UTXO topology with post-quantum hash signatures and zero freeze keys, offset by 7.85 KB witness bloat.',
+      paragraph: 'Examining Qbit’s State Machine Topology reveals a stateless P2MR UTXO model free of admin freeze keys, offset by 7.85 KB post-quantum signature payloads.',
+      geniusParagraph:
+        'Examining Qbit’s State Machine Topology reveals a clean stateless Pay-to-Merkle-Root (P2MR) UTXO execution model stripped of shared mutable account locks, toxic MEV ordering auctions, or protocol freeze keys. However, replacing compact elliptic-curve signatures with stateless post-quantum hash signatures expands per-input witness payloads to roughly 7.85 KB without witness discounting, constraining per-block state density across commodity node storage and bandwidth.',
+      receipts: ['Stateless P2MR Post-Quantum UTXO Model', '~7.85 KB PQC Signature Payload']
+    },
+    {
+      id: '06',
+      shortName: 'Velocity',
+      title: 'Thermodynamic Velocity (M = 1.0)',
+      telemetry: '60s Linear Blocks | ~4 TPS',
+      score: 0.15,
+      quickSummary: '60-second linear blocks capped at 2 MB with no witness discount compress ~7.85 KB PQC signatures down to ~4 TPS.',
+      paragraph: 'On Thermodynamic Velocity (M = 1.0), Qbit’s 60-second sequential 2 MB blocks and 7.85 KB signatures cap throughput near 4 TPS, well below the M = 1.0 parallel BlockDAG limit.',
+      geniusParagraph:
+        'On Thermodynamic Velocity (M = 1.0), Qbit remains structurally throttled by sequential 60-second single-chain block intervals and a rigid 2 MB block ceiling without witness discounting, compressing ~7.85 KB post-quantum transactions down to roughly 4 TPS while discarding concurrent blocks as orphans under M < 1.0 sequential propagation, leaving Qbit well below the M = 1.0 parallel BlockDAG limit.',
+      receipts: ['60s Sequential 2 MB Block Cap (~4 TPS)']
+    }
+  ];
+
+  const secretStyleQbt = enforceEnergyArbitrageLawOnAudit({
+    ticker: 'QBT',
+    name: 'Qbit',
+    consensusFamily: 'LINEAR_POW',
+    isUpperLayerOverlayOrChannel: true,
+    architecture: 'Post-Quantum SHA-256 AuxPoW UTXO Ledger',
+    grade: 'C-',
+    totalScore: 2.8,
+    certainty: 'HIGH CERTAINTY',
+    conclusion:
+      'Evaluating these findings through the GRADE evidence certainty framework yields a High Certainty rating, as every architectural parameter—including Qbit-Org/qbit chainparams, 210,000,000 QBT 598/625 stepdown schedule, 50/6.25 subsidy curve, stateless P2MR post-quantum ~7.85 KB signatures, and 60-second 2 MB block caps—is explicitly verifiable across official repositories and ledger telemetry. Across the six thermodynamic invariants, Qbit scores 0.75 on Existential Sovereignty, 0.35 on Thermodynamic Cost Floor, 0.60 on Historical Immutability, 0.50 on Dynamic Availability, 0.45 on State Machine Topology, and 0.15 on Thermodynamic Velocity, yielding a total score of 2.80 out of 6.00 and a terminal compliance grade of C-. Qbit is a genuine, unpremined post-quantum UTXO Proof-of-Work ledger, yet minority SHA-256 fleet exposure and 7.85 KB signature bloat constrain its security and throughput.',
+    invariants: secretStyleInvs
+  });
+
+  const qbtGenius = getGeniusForensicParagraphs(secretStyleQbt);
+  const qbtNormie = getNormieForensicParagraphs(secretStyleQbt);
+  assert.equal(qbtGenius.length, 6);
+  assert.equal(qbtNormie.length, 6);
+  assert.ok(qbtGenius[5].includes('598/625 stepdown schedule'), '598/625 emission ratio must never be mangled by /6.00 score sync');
+  assert.ok(qbtGenius[5].includes('50/6.25 subsidy curve'), '50/6.25 subsidy ratio must never be mangled by /6.00 score sync');
+  assert.ok(!/Kaspa/i.test(qbtGenius.join('\n\n')), 'Secret-structured QBT Genius essay must not inject Kaspa shills');
+  assert.ok(!/Kaspa/i.test(qbtNormie.join('\n\n')), 'Secret-structured QBT Normie essay must not inject Kaspa shills');
+  assert.ok(
+    !/\b\d\.\d{2}\s*\/\s*1\.00\b/.test(qbtNormie.slice(0, 5).join('\n\n')),
+    'Secret-structured QBT Normie P1-P5 must not contain inline / 1.00 score parentheticals'
+  );
+  assert.ok(
+    !/\(01:\s*0\.75/.test(qbtNormie[5]),
+    'Secret-structured QBT Normie P6 must use named-invariant prose rollcall instead of (01: 0.75...) tuple'
+  );
+  assert.match(
+    qbtNormie[5],
+    /^Evaluating these findings through the GRADE evidence certainty framework yields a High Certainty rating[\s\S]+Across the six thermodynamic invariants, Qbit scores 0\.75 on Existential Sovereignty, 0\.35 on Thermodynamic Cost Floor, 0\.60 on Historical Immutability, 0\.50 on Dynamic Availability, 0\.45 on State Machine Topology, and 0\.15 on Thermodynamic Velocity, yielding a total score of 2\.80 out of 6\.00 and a terminal compliance grade of C-\.\s+Qbit is a genuine, unpremined post-quantum UTXO Proof-of-Work ledger/
+  );
+  assert.equal(extractTerminalGradeFromProse(qbtGenius[5]), 'C-');
+  assert.equal(extractTerminalGradeFromProse(qbtNormie[5]), 'C-');
+  assert.ok(qbtNormie.join('\n\n').length < qbtGenius.join('\n\n').length);
+});
+
+test('All 60 cached & preloaded audits in canonicalSecretArchiveSeed.json pass Secret Rubric Structure compliance and preserve grade parity', async () => {
+  const {
+    computeAuditSyncFingerprint,
+    computeUnsyncedBrowserTickers,
+    mergeTwoSharedAuditRecords
+  } = await import('./archiveSyncEngine.ts');
+
+  const seedPath = path.resolve(process.cwd(), 'src', 'data', 'canonicalSecretArchiveSeed.json');
+  assert.ok(fs.existsSync(seedPath), 'canonicalSecretArchiveSeed.json must exist');
+  const seedMap = JSON.parse(fs.readFileSync(seedPath, 'utf8')) as Record<string, AuditData>;
+  const tickers = Object.keys(seedMap).sort();
+
+  assert.equal(tickers.length, 60, 'Canonical archive seed must include all 60 cached + benchmark audits');
+
+  for (const tk of tickers) {
+    const audit = seedMap[tk];
+    const report = inspectSecretRubricCompliance(audit);
+    assert.equal(
+      report.compliant,
+      true,
+      `$${tk} failed Secret Rubric compliance: ${report.issues.join(', ')}`
+    );
+
+    const geniusParas = getGeniusForensicParagraphs(audit);
+    const normieParas = getNormieForensicParagraphs(audit);
+    assert.equal(geniusParas.length, 6, `$${tk} Genius essay must have 6 paragraphs`);
+    assert.equal(normieParas.length, 6, `$${tk} Normie essay must have 6 paragraphs`);
+
+    assert.ok(
+      !/\b\d+\.\d+\s*\/\s*1\.00?\b/.test(geniusParas.slice(0, 5).join('\n\n')),
+      `$${tk} Genius P1-P5 must not contain inline / 1.00 score spoilers`
+    );
+    assert.ok(
+      !/\b\d+\.\d+\s*\/\s*1\.00?\b/.test(normieParas.slice(0, 5).join('\n\n')),
+      `$${tk} Normie P1-P5 must not contain inline / 1.00 score spoilers`
+    );
+
+    if (tk !== 'KAS') {
+      assert.ok(
+        !/\bIn contrast,\s*Kaspa/i.test(geniusParas.join('\n\n')),
+        `$${tk} Genius essay must not inject unsolicited Kaspa contrast`
+      );
+      assert.ok(
+        !/\bIn contrast,\s*Kaspa/i.test(normieParas.join('\n\n')),
+        `$${tk} Normie essay must not inject unsolicited Kaspa contrast`
+      );
+    }
+
+    assert.equal(
+      extractTerminalGradeFromProse(geniusParas[5]),
+      audit.grade,
+      `$${tk} Genius P6 terminal grade must match harmonic bubble grade (${audit.grade})`
+    );
+    assert.equal(
+      extractTerminalGradeFromProse(normieParas[5]),
+      audit.grade,
+      `$${tk} Normie P6 terminal grade must match harmonic bubble grade (${audit.grade})`
+    );
+  }
+
+  // Primary Layer-1 chains (ETH, KAS, BTC, SOL, ADA) stay in Primary Networks (isUpperLayerOverlayOrChannel !== true)
+  for (const l1Tk of ['KAS', 'BTC', 'ETH', 'SOL', 'ADA']) {
+    assert.notEqual(seedMap[l1Tk].isUpperLayerOverlayOrChannel, true, `$${l1Tk} must remain a Primary L1`);
+  }
+
+  // Secret-compliant record always wins over legacy non-compliant PRELOADED_AUDITS / stale Firestore record
+  const legacyEth = {
+    ...PRELOADED_AUDITS.ETH,
+    archiveRevision: 99,
+    archivedAtMs: Date.now() + 100_000
+  };
+  const mergedEth = mergeTwoSharedAuditRecords(legacyEth, seedMap.ETH, PRELOADED_AUDITS.ETH);
+  assert.equal(inspectSecretRubricCompliance(mergedEth).compliant, true);
+  assert.notEqual(
+    computeAuditSyncFingerprint(seedMap.ETH),
+    computeAuditSyncFingerprint(legacyEth),
+    'Prose hash in sync fingerprint must distinguish Secret-compliant prose from legacy prose'
+  );
+  const unsynced = computeUnsyncedBrowserTickers({
+    syncableAudits: { ETH: seedMap.ETH },
+    remoteAudits: { ETH: legacyEth }
+  });
+  assert.deepEqual(unsynced, ['ETH']);
+});

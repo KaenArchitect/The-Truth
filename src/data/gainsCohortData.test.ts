@@ -411,6 +411,8 @@ test('resolveTimelineBaselineMode, historical resolveCohortBaselinePrice, and bu
   assert.equal(resolveTimelineBaselineMode('PRESENT', 'Y1'), 'Y1');
   assert.equal(resolveTimelineBaselineMode('1913', 'ALL_TIME'), 'Y1913');
   assert.equal(resolveTimelineBaselineMode('1971', 'ALL_TIME'), 'Y1971');
+  assert.equal(resolveTimelineBaselineMode('2009', 'ALL_TIME'), 'Y2009');
+  assert.equal(resolveTimelineBaselineMode('2008', 'ALL_TIME'), 'Y2009');
   assert.equal(resolveTimelineBaselineMode('2020', 'ALL_TIME'), 'Y2020');
   assert.equal(resolveTimelineBaselineMode('2024', 'ALL_TIME'), 'Y2024');
 
@@ -421,7 +423,7 @@ test('resolveTimelineBaselineMode, historical resolveCohortBaselinePrice, and bu
   assert.equal(resolveCohortBaselinePrice(xau, 'Y1913').price, 20.67);
   assert.equal(resolveCohortBaselinePrice(xau, 'Y1971').price, 35.0);
   assert.equal(resolveCohortBaselinePrice(btc, 'Y1971').price, null);
-  assert.equal(resolveCohortBaselinePrice(btc, 'Y2008').price, 0.05);
+  assert.equal(resolveCohortBaselinePrice(btc, 'Y2009').price, 0.05);
   assert.equal(resolveCohortBaselinePrice(btc, 'Y2020').price, 7200);
   assert.equal(resolveCohortBaselinePrice(kas, 'Y2020').price, null);
   assert.equal(resolveCohortBaselinePrice(kas, 'Y2024').price, 0.1118);

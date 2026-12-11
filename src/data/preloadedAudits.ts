@@ -2,7 +2,10 @@ import {
   type AuditData,
   type HistoricalSnapshot,
   buildCanonicalGeniusParagraphs,
-  evaluateThermodynamicGate
+  buildCanonicalNormieParagraphs,
+  evaluateThermodynamicGate,
+  inspectSecretRubricCompliance,
+  synchronizeConclusionProseWithBubble
 } from './rubricSpec.ts';
 
 const ETH_HISTORICAL_SNAPSHOTS: HistoricalSnapshot[] = ([
@@ -38,14 +41,14 @@ const ETH_HISTORICAL_SNAPSHOTS: HistoricalSnapshot[] = ([
         id: '02',
         label: 'Thermodynamic Cost Floor',
         status: 'CAPPED_ARBITRAGE',
-        score: 0.35,
+        score: 0.3,
         telemetry:
-          'Genuine Ethash GPU PoW (E > 0), but unit energy floor is permanently diluted by 72M zero-joule genesis coins sharing the same fungible supply pool (clamped at 0.35).',
+          'Genuine Ethash GPU PoW (E > 0), but unit energy floor is permanently diluted by 72M zero-joule genesis coins sharing the same fungible supply pool (clamped at 0.30).',
         normieParagraph:
-          'Unlike today, 2015 Ethereum did burn real GPU electricity to mine new blocks, avoiding a Grade F. However, mixing those mined coins with 72 million free genesis coins diluted its energy backing and capped this score at 0.35.',
+          'Unlike today, 2015 Ethereum did burn real GPU electricity to mine new blocks, avoiding a Grade F. However, mixing those mined coins with 72 million free genesis coins diluted its energy backing and capped this score at 0.30.',
         geniusParagraph:
-          'At the second physical invariant—the Thermodynamic Cost Floor (E > 0) during Pre-DAO Ethash PoW (scored 0.35 / 1.00 Capped)—Ethereum avoided an automatic Grade F because Frontier and Homestead blocks (`consensus/ethash`) required genuine irreversible electrical work across global GPU VRAM arrays (5 ETH base block reward + Uncle inclusion subsidies). However, under the Energy-Arbitrage Law (`E_unit = ∑E_mined / (S_mined + S_zero-joule)`), mixing ~10M newly mined PoW ETH into the exact same fungible ERC/native supply pool as 72,009,990 zero-joule genesis coins (>85% of circulating 2015–2016 supply) meant premined insiders arbitraged physical miners’ electricity at zero energetic cost—clamping Invariant 02 strictly at ≤ 0.35.',
-        receipts: ['5 ETH Ethash GPU PoW Block Subsidy', '>85% Supply Minted at 0 Joules', 'Energy-Arbitrage Clamp (≤ 0.35)']
+          'At the second physical invariant—the Thermodynamic Cost Floor (E > 0) during Pre-DAO Ethash PoW (scored 0.30 / 1.00 Capped)—Ethereum avoided an automatic Grade F because Frontier and Homestead blocks (`consensus/ethash`) required genuine irreversible electrical work across global GPU VRAM arrays (5 ETH base block reward + Uncle inclusion subsidies). However, under the Energy-Arbitrage Law (`E_unit = ∑E_mined / (S_mined + S_zero-joule)`), mixing ~10M newly mined PoW ETH into the exact same fungible ERC/native supply pool as 72,009,990 zero-joule genesis coins (>85% of circulating 2015–2016 supply) meant premined insiders arbitraged physical miners’ electricity at zero energetic cost—clamping premined L1 Cost Floor strictly at ≤ 0.30.',
+        receipts: ['5 ETH Ethash GPU PoW Block Subsidy', '>85% Supply Minted at 0 Joules', 'Premine Energy-Arbitrage Clamp (≤ 0.30)']
       },
       '03': {
         id: '03',
@@ -77,13 +80,13 @@ const ETH_HISTORICAL_SNAPSHOTS: HistoricalSnapshot[] = ([
         id: '05',
         label: 'State Machine Topology',
         status: 'ACTIVE',
-        score: 0.2,
+        score: 0.25,
         telemetry:
           'Sequential global mutable account tree (EVM) introduces shared-state write contention, reentrancy attack surfaces, and unbounded state bloat.',
         normieParagraph:
           'From day one, Ethereum forced every smart contract to share one sequential global account database instead of parallel UTXOs—creating the exact reentrancy bug surface that caused the 2016 DAO hack.',
         geniusParagraph:
-          'Examining Ethereum’s State Machine Topology during 2015–2016 (scored 0.20 / 1.00) exposes the original architectural flaw that precipitated The DAO catastrophe. Rather than extending Satoshi’s stateless, contention-free parallel UTXO model with deterministic covenants, Ethereum introduced a Turing-complete sequential EVM mutating a single shared global `stateRoot` Merkle Patricia Trie. Ambient authority (`CALL` forwarding all remaining gas by default), mutable cross-contract storage callbacks, and unbounded external call stacks created systemic reentrancy vulnerabilities (culminating in the June 17, 2016 recursive split drain of 3.64M ETH from `TheDAO`) alongside sequential execution bottlenecks and underpriced `EXTCODESIZE`/`SUICIDE` DoS vectors.',
+          'Examining Ethereum’s State Machine Topology during 2015–2016 (scored 0.25 / 1.00) exposes the original architectural flaw that precipitated The DAO catastrophe. Rather than extending Satoshi’s stateless, contention-free parallel UTXO model with deterministic covenants, Ethereum introduced a Turing-complete sequential EVM mutating a single shared global `stateRoot` Merkle Patricia Trie. Ambient authority (`CALL` forwarding all remaining gas by default), mutable cross-contract storage callbacks, and unbounded external call stacks created systemic reentrancy vulnerabilities (culminating in the June 17, 2016 recursive split drain of 3.64M ETH from `TheDAO`) alongside sequential execution bottlenecks and underpriced `EXTCODESIZE`/`SUICIDE` DoS vectors.',
         receipts: ['Shared Sequential Global EVM Trie', 'Recursive CALL Reentrancy Surface', 'Unbounded State-Trie Storage Growth']
       },
       '06': {
@@ -110,10 +113,10 @@ const ETH_HISTORICAL_SNAPSHOTS: HistoricalSnapshot[] = ([
     frontierContext: 'Late Sequential PoW / Early 1-BPS BlockDAG Transition',
     foundationalMassValid: true,
     arbitrageCapTriggered: true,
-    totalScore: 1.65,
-    terminalGrade: 'D+',
+    totalScore: 1.6,
+    terminalGrade: 'D-',
     normieVerdictSummary:
-      'Reversing The DAO hack at Block 1,920,000 proved human insiders could override Ethereum’s Proof-of-Work history, dropping its score from 2.30 down to 1.65 (D+) even while GPU mining continued.',
+      'Reversing The DAO hack at Block 1,920,000 proved human insiders could override Ethereum’s Proof-of-Work history, dropping its late pre-Merge score from 2.30 down to 1.60 (D-) even while GPU mining continued.',
     verdictSummary:
       'At Block 1,920,000, Foundation-led social coordination overrode cumulative Proof-of-Work to bail out The DAO contract—proving social subjectivity supersedes Landauer heat on Ethereum even before PoS.',
     invariants: {
@@ -134,13 +137,13 @@ const ETH_HISTORICAL_SNAPSHOTS: HistoricalSnapshot[] = ([
         id: '02',
         label: 'Thermodynamic Cost Floor',
         status: 'CAPPED_ARBITRAGE',
-        score: 0.35,
+        score: 0.3,
         telemetry:
-          'Ethash GPU/ASIC PoW active, capped at 0.35 under the Energy-Arbitrage Law due to genesis premine overhang and EIP-1559 fee burn dynamics benefiting premined holders.',
+          'Ethash GPU/ASIC PoW active, capped at 0.30 under the Premine Energy-Arbitrage Law due to genesis premine overhang and EIP-1559 fee burn dynamics benefiting premined holders.',
         normieParagraph:
-          'Miners still burned real electricity on GPUs and Ethash ASICs through September 2022, but developers repeatedly cut miner block rewards (from 5 ETH to 3 ETH to 2 ETH) and burned fees to enrich premined holders—keeping Cost Floor capped at 0.35.',
+          'Miners still burned real electricity on GPUs and Ethash ASICs through September 2022, but developers repeatedly cut miner block rewards (from 5 ETH to 3 ETH to 2 ETH) and burned fees to enrich premined holders—keeping Cost Floor capped at 0.30.',
         geniusParagraph:
-          'At the second physical invariant—the Thermodynamic Cost Floor (E > 0) from July 2016 to September 15, 2022 (scored 0.35 / 1.00 Capped)—industrial GPU farms and Bitmain/Innosilicon Ethash ASICs continued dissipating gigawatts of real electrical power, preserving `m > 0` foundational mass. However, core developers unilaterally rewrote monetary issuance three times without miner sovereignty—slashing block subsidies from `5 ETH` to `3 ETH` (`EIP-649` Byzantium, Oct 2017), then to `2 ETH` (`EIP-1234` Constantinople, Feb 2019), and incinerating base transaction fees via `EIP-1559` (London, Aug 2021)—structurally funneling deflationary accrual to the 72M zero-joule genesis premine under the Energy-Arbitrage clamp (`≤ 0.35`).',
+          'At the second physical invariant—the Thermodynamic Cost Floor (E > 0) from July 2016 to September 15, 2022 (scored 0.30 / 1.00 Capped)—industrial GPU farms and Bitmain/Innosilicon Ethash ASICs continued dissipating gigawatts of real electrical power, preserving `m > 0` foundational mass. However, core developers unilaterally rewrote monetary issuance three times without miner sovereignty—slashing block subsidies from `5 ETH` to `3 ETH` (`EIP-649` Byzantium, Oct 2017), then to `2 ETH` (`EIP-1234` Constantinople, Feb 2019), and incinerating base transaction fees via `EIP-1559` (London, Aug 2021)—structurally funneling deflationary accrual to the 72M zero-joule genesis premine under the Premine Energy-Arbitrage clamp (`≤ 0.30`).',
         receipts: ['EIP-649 & EIP-1234 Subsidy Cuts (5→3→2 ETH)', 'EIP-1559 Base-Fee Burn Accrual', '72M Zero-Joule Premine Overhang']
       },
       '03': {
@@ -354,7 +357,7 @@ const BTC_HISTORICAL_SNAPSHOTS: HistoricalSnapshot[] = ([
         normieParagraph:
           'In 2009, every prior distributed database halted if a fixed server committee went offline; Bitcoin was the only permissionless network on Earth that kept running across global splits.',
         geniusParagraph:
-          'Under Dynamic Pareto-Frontier Normalization during 2009–2010 (scored 1.00 / 1.00 against the sole live `E > 0` monetary protocol in existence), Satoshi’s `2,016-block` difficulty retarget (`GetNextWorkRequired` in `main.cpp`) represented a historic breakthrough over classical classical PBFT/Paxos quorums—allowing asynchronous nodes to join, leave, and survive network partitions without coordinator permission before per-block DAA algorithms were invented.',
+          'Under Dynamic Pareto-Frontier Normalization during 2009–2010 (scored 1.00 / 1.00 against the sole live `E > 0` monetary protocol in existence), Satoshi’s `2,016-block` difficulty retarget (`GetNextWorkRequired` in `main.cpp`) represented a historic breakthrough over classical PBFT/Paxos quorums—allowing asynchronous nodes to join, leave, and survive network partitions without coordinator permission before per-block DAA algorithms were invented.',
         receipts: ['First Asynchronous Partition-Tolerant Ledger', 'Zero BFT Quorum Halts', '2009–2010 Sole PoW DAA Frontier']
       },
       '05': {
@@ -394,7 +397,7 @@ const BTC_HISTORICAL_SNAPSHOTS: HistoricalSnapshot[] = ([
     frontierContext: 'Normalized Against Live 10-BPS Parallel BlockDAG + L1 Covenant Frontier',
     foundationalMassValid: true,
     arbitrageCapTriggered: false,
-    totalScore: 4.25,
+    totalScore: 4.4,
     terminalGrade: 'B+',
     verdictSummary:
       "Bitcoin's thermodynamic purity (01–03) remains untouched, but L1 ossification pushed custody to Wall Street ETFs (84% Coinbase Custody), concentrated >60% of hashrate in 3 pools, and left its 600s k=0 chain two orders of magnitude behind the live PoW frontier.",
@@ -427,16 +430,16 @@ const BTC_HISTORICAL_SNAPSHOTS: HistoricalSnapshot[] = ([
         id: '04',
         label: 'Dynamic Availability',
         status: 'ACTIVE',
-        score: 0.45,
+        score: 0.65,
         frontierReference: 'KAS Per-Block Sampled DAA (~44m window)',
         telemetry:
-          '2,016-block (~14-day) retarget epoch stretches a severed 10% hemisphere to 100-minute blocks for ~20 weeks before adjusting.'
+          'Pure Nakamoto PoW mines indefinitely across fiber partitions without BFT halts, but 2,016-block (~14-day) retarget epoch stretches a severed 10% hemisphere and orphans minority blocks on resplice.'
       },
       '05': {
         id: '05',
         label: 'State Machine Topology',
         status: 'ACTIVE',
-        score: 0.65,
+        score: 0.6,
         frontierReference: 'KAS Toccata UTXO Covenants (DAA 474,165,565)',
         telemetry:
           'Clean UTXO base, but crippled L1 scripting forces users onto custodial/hub-and-spoke Lightning overlays (Gini ~0.97, top 10 nodes ~62% capacity).'
@@ -463,12 +466,12 @@ const KAS_HISTORICAL_SNAPSHOTS: HistoricalSnapshot[] = ([
     frontierContext: '1-BPS GHOSTDAG Velocity Apex / BCH CashTokens Covenant Apex',
     foundationalMassValid: true,
     arbitrageCapTriggered: false,
-    totalScore: 5.75,
+    totalScore: 5.7,
     terminalGrade: 'A',
     normieVerdictSummary:
-      'At 1 block per second, Kaspa already led all fair-launch Proof-of-Work networks in speed and uptime—losing 0.25 only on State Topology because Bitcoin Cash had already shipped live Layer-1 covenants (5.75 / 6.00, Grade A).',
+      'At 1 block per second, Kaspa already led all fair-launch Proof-of-Work networks in speed and uptime—losing 0.30 only on State Topology because Bitcoin Cash had already shipped live Layer-1 covenants while KIP-9 storage-mass and Toccata covenants had not yet activated (5.70 / 6.00, Grade A).',
     verdictSummary:
-      'Even at 1 BPS, Kaspa held the undisputed 1.00 Velocity apex among pure fair-launch PoW networks—dropping 0.25 points strictly on State Topology because Bitcoin Cash (Block 792,772 CashTokens) already shipped live L1 UTXO covenants.',
+      'Even at 1 BPS, Kaspa held the undisputed 1.00 Velocity apex among pure fair-launch PoW networks—dropping 0.30 points strictly into the 0.70 pre-covenant stateless UTXO ceiling on State Topology because Bitcoin Cash (Block 792,772 CashTokens) already shipped live L1 UTXO covenants.',
     invariants: {
       '01': {
         id: '01',
@@ -527,15 +530,15 @@ const KAS_HISTORICAL_SNAPSHOTS: HistoricalSnapshot[] = ([
         id: '05',
         label: 'State Machine Topology',
         status: 'ACTIVE',
-        score: 0.75,
+        score: 0.7,
         frontierReference: 'BCH CashTokens L1 UTXO Covenants (Block 792,772)',
         telemetry:
-          'Contention-free parallel UTXO base, but lacked native L1 transaction introspection and covenant opcodes already live on Bitcoin Cash.',
+          'Contention-free parallel UTXO base (0.70 pre-covenant UTXO ceiling), prior to KIP-9 storage-mass harmonic fees and native L1 covenant opcodes already live on Bitcoin Cash.',
         normieParagraph:
-          'Kaspa’s parallel UTXO design prevented shared-state gas wars, but it lost 0.25 because Bitcoin Cash had already activated native Layer-1 smart-contract covenants in May 2023.',
+          'Kaspa’s parallel UTXO design prevented shared-state gas wars, capping at the 0.70 pre-covenant stateless UTXO ceiling because Bitcoin Cash had already activated native Layer-1 smart-contract covenants in May 2023 and KIP-9 storage-mass fees arrived later.',
         geniusParagraph:
-          'Examining State Machine Topology in 2023–early 2025 (scored 0.75 / 1.00 under Dynamic Pareto-Frontier Normalization against live `BCH CashTokens` activated May 15, 2023 at Block 792,772) reflects exact rubric neutrality: while Kaspa’s stateless UTXO graph eliminated EVM shared-trie contention, `rusty-kaspa` had not yet shipped native L1 transaction introspection, covenants, or ZK opcodes on mainnet.',
-        receipts: ['Stateless Parallel UTXO Base', 'Benchmarked vs BCH Block 792,772 CashTokens', 'Pre-Toccata Covenant Gap (-0.25)']
+          'Examining State Machine Topology in 2023–early 2025 (scored 0.70 / 1.00 at the rubric’s pre-covenant stateless UTXO ceiling under Dynamic Pareto-Frontier Normalization against live `BCH CashTokens` activated May 15, 2023 at Block 792,772) reflects exact rubric neutrality: while Kaspa’s stateless UTXO graph eliminated EVM shared-trie contention, `rusty-kaspa` had not yet activated KIP-9 harmonic storage-mass dust mitigation (`DAA 110,165,000`) or native L1 transaction introspection, covenants, and ZK opcodes (`Toccata`).',
+        receipts: ['Stateless Parallel UTXO Base (0.70 Ceiling)', 'Benchmarked vs BCH Block 792,772 CashTokens', 'Pre-KIP-9 & Pre-Toccata Covenant Gap (-0.30)']
       },
       '06': {
         id: '06',
@@ -1250,13 +1253,13 @@ export const PRELOADED_AUDITS: Record<string, AuditData> = {
         shortName: 'Availability',
         title: 'Dynamic Availability (Wartime Partition)',
         telemetry: '100% Offline Hand-to-Hand • 0.0 TPS Across Blockaded Oceans',
-        score: 0.65,
+        score: 0.6,
         quickSummary:
           'Settles face-to-face bartering with zero electricity or internet during a blackout, but drops to 0.0 TPS across severed oceans and suffers wartime sovereign confiscation.',
         paragraph:
           'In a total grid-down blackout, physical gold coins in hand require zero electricity, zero bandwidth, and suffer zero chain reorganizations. Yet across a wartime continental partition or naval blockade, physical gold cannot cross oceans at all (0.0 remote TPS), and history proves states seize vaulted gold during crises (US Executive Order 6102 in 1933; Bank of England refusing Venezuelan/Russian gold repatriation).',
         geniusParagraph:
-          'Under the stress of a wartime network partition, Physical Gold exhibits a stark physical dichotomy that yields a 0.65 / 1.00 on Dynamic Availability. For face-to-face local commerce inside a blacked-out city where power grids and undersea fiber-optic cables are completely destroyed, a physical gold coin in your palm achieves 100% offline availability with zero electricity, zero bandwidth, and zero risk of a post-partition chain reorganization wiping out settled trades. Across a severed ocean, sovereign border blockade, or wartime airspace closure, however, remote transaction throughput drops to an absolute 0.0 TPS—and centralized gold vaults halt redemptions immediately, from US Executive Order 6102 in 1933 to the Bank of England freezing Venezuelan and Russian sovereign gold reserves.',
+          'Under the stress of a wartime network partition, Physical Gold exhibits a stark physical dichotomy that yields a 0.60 / 1.00 on Dynamic Availability. For face-to-face local commerce inside a blacked-out city where power grids and undersea fiber-optic cables are completely destroyed, a physical gold coin in your palm achieves 100% offline availability with zero electricity, zero bandwidth, and zero risk of a post-partition chain reorganization wiping out settled trades. Across a severed ocean, sovereign border blockade, or wartime airspace closure, however, remote transaction throughput drops to an absolute 0.0 TPS—and centralized gold vaults halt redemptions immediately, from US Executive Order 6102 in 1933 to the Bank of England freezing Venezuelan and Russian sovereign gold reserves.',
         receipts: ['Zero Electricity Needed In-Person', '0% Reorg Risk on Bearer Coins', '0.0 TPS Across Blockaded Oceans', 'Executive Order 6102 / Vault Freezes']
       },
       {
@@ -1277,15 +1280,15 @@ export const PRELOADED_AUDITS: Record<string, AuditData> = {
         id: '06',
         shortName: 'Velocity',
         title: 'Thermodynamic Velocity (M = 1.0)',
-        telemetry: 'Mach 0.8 Cargo Jet vs. 200,000 km/s Fiber-Optic Photons',
-        score: 0.05,
+        telemetry: 'High $/kg Air-Cargo Density vs. 200,000 km/s Fiber-Optic Photons',
+        score: 0.1,
         quickSummary:
-          'Bound by inertia and armed logistics (~600 mph jet / 20 knots ship + weeks of smelting/assaying), physical gold cannot settle global digital or AI commerce.',
+          'Extreme value density lets gold move more purchasing power per kilogram via armored air freight than bulkier silver or copper, yet Newtonian mass still takes days to years versus sub-second light.',
         paragraph:
-          'When Germany’s Bundesbank requested the repatriation of 674 tons of its own physical gold from New York and Paris in 2013, physical settlement took four full years (2013–2017). Moving mass via armored trucks and cargo jets at ~600 mph cannot compete with Kaspa’s Proof-of-Work BlockDAG transmitting unforgeable thermodynamic finality over fiber-optic light at 200,000 km/s (10 BPS).',
+          'Among physical metals, gold’s high value per kilogram lets a single armored air-cargo shipment settle vastly more purchasing power than silver (~85x heavier per dollar) or copper (~9,000x heavier per dollar). Even so, physical mass hits a hard Newtonian wall: repatriating 674 tons of Bundesbank gold took four years (2013–2017), worlds apart from Kaspa settling thermodynamic finality over fiber-optic light in 100ms blocks (10 BPS).',
         geniusParagraph:
-          'On Thermodynamic Velocity (M = 1.0, scored 0.05 / 1.00), Physical Gold hits the hard wall of Newtonian inertia and baryonic transport friction. When Germany’s Bundesbank demanded the physical repatriation of just 674 tons of its own gold from New York and Paris in 2013, moving, smelting, and re-assaying the metal took four full years (2013–2017). Moving mass via armored Brinks trucks and 600-mph cargo jets (0.0 digital blocks per second) cannot settle global telecommunications or autonomous AI machine-to-machine commerce—standing in direct contrast to Kaspa’s Proof-of-Work BlockDAG, which dematerializes thermodynamic work into unforgeable kHeavyHash photons traveling across global fiber-optic cables at 200,000 km/s and settling parallel UTXO state transitions natively on Layer 1 at 10 blocks per second (M = 1.0).',
-        receipts: ['4-Year Bundesbank Repatriation Lag', '~600 mph Physical Transport Ceiling', 'Weeks for Smelting & Good-Delivery Assay', 'Incompatible With Digital/AI Commerce']
+          'On Thermodynamic Velocity (M = 1.0, scored 0.10 / 1.00), Physical Gold sits at the ceiling of physical commodity settlement solely because of its extraordinary value-to-mass density: packing tens of millions of dollars into less than a metric ton allows gold to clear via armored air-cargo holds rather than the multi-ton armored truck convoys required for silver or the slow container ships required for base metals like copper. Yet even the highest-density bullion hits the hard wall of Newtonian inertia: when Germany’s Bundesbank demanded the repatriation of 674 tons of its own gold from New York and Paris in 2013, moving, smelting, and re-assaying the metal took four full years (2013–2017)—standing in direct contrast to Kaspa’s Proof-of-Work BlockDAG transmitting unforgeable kHeavyHash finality across fiber-optic cables at 200,000 km/s (10 BPS, M = 1.0).',
+        receipts: ['Top Bullion $/kg Air-Freight Density', '4-Year Bundesbank Repatriation Lag', 'Weeks for Smelting & Good-Delivery Assay', '0.0 BPS Fiber-Optic Teleportation']
       }
     ]
   },
@@ -1296,10 +1299,10 @@ export const PRELOADED_AUDITS: Record<string, AuditData> = {
     consensusFamily: 'PHYSICAL_COMMODITY',
     architecture: 'Atomic Element 47 (Byproduct Mining • High Bulk-to-Value Friction • Zero Teleportation)',
     grade: 'C+',
-    totalScore: 3.65,
+    totalScore: 3.75,
     certainty: 'HIGH CERTAINTY',
     conclusion:
-      'Evaluating Physical Silver (XAG) through the GRADE evidence certainty framework yields a High Certainty rating: while Silver shares Gold’s parentless supernova genesis (1.00) and real thermodynamic extraction floor (0.85), its ~80x lower value density makes physical storage, transport, and cross-ocean wartime settlement exponentially bulkier and more custodial-dependent—scoring 3.65 out of 6.00 for a compliance grade of C+.',
+      'Evaluating Physical Silver (XAG) through the GRADE evidence certainty framework yields a High Certainty rating: while Silver shares Gold’s parentless supernova genesis (1.00) and real thermodynamic extraction floor (0.85), its ~80x lower value density makes physical storage, transport, and cross-ocean wartime settlement exponentially bulkier and more custodial-dependent—scoring 3.75 out of 6.00 for a compliance grade of C+.',
     invariants: [
       {
         id: '01',
@@ -1348,13 +1351,13 @@ export const PRELOADED_AUDITS: Record<string, AuditData> = {
         shortName: 'Availability',
         title: 'Dynamic Availability (Wartime Partition)',
         telemetry: 'Excellent Local Coin Barter • 0.0 TPS Across Oceans',
-        score: 0.55,
+        score: 0.6,
         quickSummary:
           'Smaller coin denominations excel at local wartime bartering for food/fuel, but extreme physical weight (~31+ metric tons per $30M) paralyzes cross-border transport.',
         paragraph:
           'During a local grid blackout, 1-oz silver coins are superior to gold for small everyday purchases, but settling institutional value across oceans requires shipping tens of metric tons by freighter or cargo plane—collapsing to 0.0 TPS under blockade.',
         geniusParagraph:
-          'Under the stress of a wartime network partition, Physical Silver scores 0.55 / 1.00 on Dynamic Availability. For local, hand-to-hand civilian bartering during an electrical grid collapse, 1-oz silver coins are arguably more practical than gold for purchasing everyday groceries or fuel without electricity or internet. However, for cross-border or transoceanic settlement, silver’s ~80-to-1 gold-to-silver value ratio turns its physical mass into a logistical anchor: settling just $30 million in physical silver requires moving roughly 30 metric tons of metal across blockaded oceans—collapsing remote wartime throughput to 0.0 TPS while sovereigns historically nationalize silver stocks (such as the US Silver Purchase Act and Executive Order 6814 of 1934).',
+          'Under the stress of a wartime network partition, Physical Silver scores 0.60 / 1.00 on Dynamic Availability. For local, hand-to-hand civilian bartering during an electrical grid collapse, 1-oz silver coins are arguably more practical than gold for purchasing everyday groceries or fuel without electricity or internet. However, for cross-border or transoceanic settlement, silver’s ~80-to-1 gold-to-silver value ratio turns its physical mass into a logistical anchor: settling just $30 million in physical silver requires moving roughly 30 metric tons of metal across blockaded oceans—collapsing remote wartime throughput to 0.0 TPS while sovereigns historically nationalize silver stocks (such as the US Silver Purchase Act and Executive Order 6814 of 1934).',
         receipts: ['Ideal Denomination for Local Barter', '~80x Bulkier Per Dollar Than Gold', '0.0 TPS Cross-Ocean Digital Settlement']
       },
       {
@@ -1362,28 +1365,28 @@ export const PRELOADED_AUDITS: Record<string, AuditData> = {
         shortName: 'State Topology',
         title: 'State Machine Topology',
         telemetry: 'Severe Bulk Storage Friction -> COMEX/SLV Paper Capture',
-        score: 0.35,
+        score: 0.4,
         quickSummary:
           'Low value-to-weight density makes self-custody of large wealth physically cumbersome, driving extreme COMEX/SLV paper derivative suppression and vault centralization.',
         paragraph:
           'Because storing $1,000,000 in physical silver weighs roughly ~900+ kilograms (~1 ton of metal), investors overwhelmingly surrender custody to JPMorgan/LBMA vaults and trade paper SLV/COMEX contracts with zero native programmability.',
         geniusParagraph:
-          'Examining Silver’s State Machine Topology (0.35 / 1.00) exposes why physical bulk destroys bearer decentralization at scale. Because storing $1,000,000 of wealth in physical silver weighs nearly one full metric ton (~900+ kg), ordinary citizens and institutions cannot easily transport or self-custody large silver balances—driving the overwhelming majority of global silver trading into centralized JPMorgan/LBMA custodian vaults, unallocated paper accounts, SLV ETF shares, and heavily leveraged COMEX paper futures contracts with zero native programmable covenants.',
+          'Examining Silver’s State Machine Topology (0.40 / 1.00) exposes why physical bulk destroys bearer decentralization at scale. Because storing $1,000,000 of wealth in physical silver weighs nearly one full metric ton (~900+ kg), ordinary citizens and institutions cannot easily transport or self-custody large silver balances—driving the overwhelming majority of global silver trading into centralized JPMorgan/LBMA custodian vaults, unallocated paper accounts, SLV ETF shares, and heavily leveraged COMEX paper futures contracts with zero native programmable covenants.',
         receipts: ['~1 Metric Ton Per $1M Stored', 'Heavy Vault Storage Fees', 'COMEX/SLV Paper Derivative Dominance']
       },
       {
         id: '06',
         shortName: 'Velocity',
         title: 'Thermodynamic Velocity (M = 1.0)',
-        telemetry: 'Heavy Freight Logistics • 0.0 Digital BPS',
+        telemetry: '~85x More Mass/$ Than Gold • Multi-Ton Freight & Assay Lag',
         score: 0.05,
         quickSummary:
-          'Moving metric tons of heavy industrial bullion by ship and armored truck is incompatible with sub-second global telecommunications settlement.',
+          'As unit value drops ~85x below gold, transferring equivalent purchasing power requires moving ~85x more physical mass—slowing settlement into multi-ton armored convoys and weeks-long sea freight.',
         paragraph:
-          'Bound by heavy freight shipping, customs clearing, and physical assay delays, silver settles international trade in weeks rather than milliseconds—standing worlds apart from Kaspa’s weightless fiber-optic Proof-of-Work BlockDAG (10 BPS).',
+          'Physical bullion velocity scales directly with value density: because silver is worth roughly ~85x less per kilogram than gold, transferring the same dollar value requires hauling ~85x more metallic tonnage through armored truck fleets, vault load-out queues, customs, and ultrasonic assays—settling international value in weeks rather than Kaspa’s 100ms fiber-optic blocks (10 BPS).',
         geniusParagraph:
-          'On Thermodynamic Velocity (M = 1.0, scored 0.05 / 1.00), Physical Silver’s massive weight-to-value ratio reduces international settlement to slow maritime and armored-freight logistics. Moving metric tons of industrial bullion via container ships at 20 knots and armored Brinks trucks through customs and ultrasonic assays takes weeks rather than milliseconds (0.0 digital BPS)—standing worlds apart from Kaspa’s stateless Proof-of-Work BlockDAG settling weightless, cryptographically verified thermodynamic value globally over fiber-optic light in 100ms blocks (M = 1.0).',
-        receipts: ['Multi-Ton Freight Logistics', 'Weeks for International Settlement', 'Zero Digital Teleportation']
+          'On Thermodynamic Velocity (M = 1.0, scored 0.05 / 1.00), Physical Silver illustrates why falling value-to-mass density directly throttles physical settlement speed. Because silver carries roughly ~70–90x less purchasing power per kilogram than gold, transferring an equivalent economic sum forces counterparties to relocate nearly two orders of magnitude more physical bars (70-pound / 31.1-kg Good Delivery ingots)—degrading transport from compact air-courier shipments into multi-ton armored convoys, ocean container vessels at 20 knots, multi-week depository load-out queues, and bar-by-bar intake assays, standing worlds apart from Kaspa’s stateless Proof-of-Work BlockDAG settling weightless thermodynamic finality globally in 100ms blocks (M = 1.0).',
+        receipts: ['~85x More Mass Per Dollar Than Gold', 'Multi-Ton Freight & Load-Out Queues', 'Weeks for International Settlement', 'Zero Digital Teleportation']
       }
     ]
   },
@@ -3553,18 +3556,18 @@ export const GENIUS_FORENSIC_ESSAYS: Record<string, string[]> = {
     'Evaluating Physical Gold (XAU / Atomic Element 79) against the six physical invariants of a sovereign ledger reveals the primordial astrophysical benchmark of thermodynamic money—an element forged in the violence of neutron-star collisions that achieves perfection in Existential Sovereignty and near-perfection in energetic costliness, yet fails as a global digital settlement rail because baryonic atoms cannot teleport over fiber-optic cables. At the foundational layer of Existential Sovereignty and Entity Decoupling, Physical Gold passed at cosmic Genesis (1.00 / 1.00). Synthesized billions of years prior to the formation of Earth via rapid neutron-capture (r-process) nucleosynthesis inside binary neutron-star mergers and core-collapse supernovae, elemental gold (197Au) entered human history with zero founding corporation, zero venture capital syndicate, zero pre-mine configuration file, zero developer tax, and zero administrative kill-switch. A physical gold coin held in direct, unencumbered self-custody is completely decoupled from the survival of any state, central bank, or Silicon Valley software lab—explaining why gold outlived every fiat empire for 5,000 years.',
     'This sovereign, parentless foundation is anchored to a formidable adherence to the Thermodynamic Cost Floor (E > 0, scored 0.95 / 1.00). Unlike zero-joule Proof-of-Stake tokens or central bank fiat currencies conjured by keystroke, every troy ounce of newly extracted gold added to the ~216,265-metric-ton above-ground stock (~3,600 metric tons mined annually, representing a ~1.5% to 1.7% stock-to-flow expansion) must be physically wrested from the Earth’s crust by excavating, hauling, crushing, and chemically leaching roughly one metric ton of rock per single gram of Au—dissipating approximately 130 to 160 gigajoules (GJ) of diesel and electrical energy per kilogram at an All-In Sustaining Cost (AISC) exceeding $1,450+ per ounce. Gold loses 0.05 on Invariant 02 only because its supply is governed by geological economics rather than a strict mathematical hard cap: when gold’s purchasing power rises, previously uneconomic low-grade deposits, deep-sea hydrothermal vents, and ultimately near-Earth metallic asteroids (such as 16 Psyche) become profitable to mine.',
     'Because Gold’s atomic identity is locked inside its nucleus rather than a mutable server database, it scores 0.90 / 1.00 on Historical Immutability and the Physical Arrow of Time. Gold possesses only a single stable isotope (197Au) protected by an ~8 MeV/nucleon nuclear binding energy barrier; it does not oxidize, corrode, or radioactively decay over geological epochs, and transmuting mercury (198Hg) or platinum (196Pt) into gold inside a particle accelerator or nuclear reactor requires orders of magnitude more energy than the metal is worth. However, physical gold loses 0.10 against cryptographic Proof-of-Work on two empirical fronts: first, because tungsten (W-74) possesses an atomic density of 19.25 g/cm³—nearly identical to gold’s 19.30 g/cm³—counterfeiters routinely drill out 400-oz Good Delivery and 1-kg bars to insert tungsten cores, requiring expensive ultrasonic velocity or X-ray fluorescence (XRF) + destructive core assays rather than a millisecond cryptographic hash check; second, humanity has zero ability to audit the true total circulating supply of gold in Fort Knox, the New York Fed, or the PBOC without physically entering and assaying sovereign vaults.',
-    'Under the stress of a wartime network partition, Physical Gold exhibits a stark physical dichotomy that yields a 0.65 / 1.00 on Dynamic Availability. On one hand, for face-to-face local commerce inside a blacked-out city where power grids and undersea fiber-optic cables are completely destroyed, a physical gold coin in your palm achieves 100% offline availability with zero electricity, zero bandwidth, and zero risk of a post-partition chain reorganization wiping out settled trades. On the other hand, across a severed ocean, sovereign border blockade, or wartime airspace closure, physical gold’s remote transaction throughput drops to an absolute 0.0 TPS—atoms cannot cross a naval blockade over radio waves or satellite links. Worse still, when geopolitical conflict erupts, centralized gold vaults halt redemptions immediately: from President Franklin D. Roosevelt’s Executive Order 6102 in 1933 (confiscating private US gold under penalty of 10 years imprisonment) to the Bank of England freezing Venezuela’s and Russia’s sovereign gold reserves, vaulted gold fails precisely when geopolitical trauma peaks.',
-    'Examining Gold’s State Machine Topology (0.55 / 1.00) and Thermodynamic Velocity (0.05 / 1.00, where M -> 0 for digital telecommunications) exposes the exact physical tragedy that birthed modern fiat currency and paper custodial capture. Because physical gold is heavy, expensive to guard, impossible to divide cleanly into micro-cent dust for machine-to-machine payments, and incapable of executing native programmable covenants, humanity surrendered bearer custody and locked its gold inside centralized bank vaults in exchange for paper receipts—culminating in the 1933 confiscation, the 1971 Nixon Shock default, today’s 100:1 fractional-reserve LBMA unallocated paper gold market, COMEX futures suppression, and tokenized gold wrappers (PAXG / XAUT) that bake centralized `freezeAddress` confiscation switches right back into ERC-20 smart contracts. When Germany’s Bundesbank demanded the physical repatriation of just 674 tons of its own gold from New York and Paris in 2013, moving and re-assaying the metal took four full years (2013–2017). A physical element capped at the speed of an armored Brinks truck and a 600-mph cargo jet stands in direct physical contrast to Kaspa’s Proof-of-Work BlockDAG—which dematerializes thermodynamic work into unforgeable kHeavyHash photons that travel across global fiber-optic cables and satellite links at 200,000 km/s, settling parallel, cryptographically verifiable UTXO state transitions natively on Layer 1 at 10 blocks per second (M = 1.0).',
-    'Evaluating these findings through the GRADE evidence certainty framework yields a High Certainty rating, as every physical metric—from r-process neutron-star nucleosynthesis (197Au), the ~3,600-tonne/year (~1.5%) mining expansion at ~150 GJ/kg, and the 19.25 g/cm³ tungsten density-spoofing vector to Executive Order 6102 (1933), the 1971 Bretton Woods custodial default, the 2013–2017 four-year Bundesbank repatriation delay, and the 0.0 BPS fiber-optic teleportation ceiling—is empirically verifiable in nuclear physics, geological mining records, and monetary history. Physical Gold scores a 4.10 out of 6.00 (68.3%) across the six thermodynamic invariants (01: 1.00, 02: 0.95, 03: 0.90, 04: 0.65, 05: 0.55, 06: 0.05), earning a compliance grade of B. It is the undisputed champion of analog, offline atomic bearer matter, but its inability to teleport mass at the speed of light doomed it to centralized vault capture—leaving Kaspa’s Proof-of-Work BlockDAG as the photonic evolution of thermodynamic money.'
+    'Under the stress of a wartime network partition, Physical Gold exhibits a stark physical dichotomy that yields a 0.60 / 1.00 on Dynamic Availability. On one hand, for face-to-face local commerce inside a blacked-out city where power grids and undersea fiber-optic cables are completely destroyed, a physical gold coin in your palm achieves 100% offline availability with zero electricity, zero bandwidth, and zero risk of a post-partition chain reorganization wiping out settled trades. On the other hand, across a severed ocean, sovereign border blockade, or wartime airspace closure, physical gold’s remote transaction throughput drops to an absolute 0.0 TPS—atoms cannot cross a naval blockade over radio waves or satellite links. Worse still, when geopolitical conflict erupts, centralized gold vaults halt redemptions immediately: from President Franklin D. Roosevelt’s Executive Order 6102 in 1933 (confiscating private US gold under penalty of 10 years imprisonment) to the Bank of England freezing Venezuela’s and Russia’s sovereign gold reserves, vaulted gold fails precisely when geopolitical trauma peaks.',
+    'Examining Gold’s State Machine Topology (0.55 / 1.00) and Thermodynamic Velocity (0.10 / 1.00, where M -> 0 for digital telecommunications) exposes both why gold outpaces lower-density metals and why all physical matter ultimately succumbs to paper custodial capture. Among physical commodities, gold’s extreme value-to-mass density allows far more economic purchasing power to move per kilogram in an armored air-courier hold than silver (~85x heavier per dollar) or industrial copper (~9,000x heavier per dollar). Even so, because physical gold remains heavy at sovereign scale, expensive to guard, impossible to divide cleanly into micro-cent dust for machine-to-machine payments, and incapable of executing native programmable covenants, humanity surrendered bearer custody and locked its gold inside centralized bank vaults in exchange for paper receipts—culminating in the 1933 confiscation, the 1971 Nixon Shock default, today’s 100:1 fractional-reserve LBMA unallocated paper gold market, COMEX futures suppression, and tokenized gold wrappers (PAXG / XAUT) that bake centralized `freezeAddress` confiscation switches right back into ERC-20 smart contracts. When Germany’s Bundesbank demanded the physical repatriation of just 674 tons of its own gold from New York and Paris in 2013, moving and re-assaying the metal took four full years (2013–2017). A physical element capped at the speed of an armored Brinks truck and a 600-mph cargo jet stands in direct physical contrast to Kaspa’s Proof-of-Work BlockDAG—which dematerializes thermodynamic work into unforgeable kHeavyHash photons that travel across global fiber-optic cables and satellite links at 200,000 km/s, settling parallel, cryptographically verifiable UTXO state transitions natively on Layer 1 at 10 blocks per second (M = 1.0).',
+    'Evaluating these findings through the GRADE evidence certainty framework yields a High Certainty rating, as every physical metric—from r-process neutron-star nucleosynthesis (197Au), the ~3,600-tonne/year (~1.5%) mining expansion at ~150 GJ/kg, and the 19.25 g/cm³ tungsten density-spoofing vector to Executive Order 6102 (1933), the 1971 Bretton Woods custodial default, the 2013–2017 four-year Bundesbank repatriation delay, and the 0.0 BPS fiber-optic teleportation ceiling—is empirically verifiable in nuclear physics, geological mining records, and monetary history. Physical Gold scores a 4.10 out of 6.00 (68.3%) across the six thermodynamic invariants (01: 1.00, 02: 0.95, 03: 0.90, 04: 0.60, 05: 0.55, 06: 0.10), earning a compliance grade of B. It is the undisputed champion of analog, offline atomic bearer matter, but its inability to teleport mass at the speed of light doomed it to centralized vault capture—leaving Kaspa’s Proof-of-Work BlockDAG as the photonic evolution of thermodynamic money.'
   ],
 
   XAG: [
     'Evaluating Physical Silver (XAG / Atomic Element 47) against the six physical invariants of a sovereign ledger reveals humanity’s historic grassroots coinage metal—an astrophysical element born in supernova explosions that passes Existential Sovereignty without compromise, yet suffers even more severely than gold under modern global settlement demands due to byproduct supply elasticity, ~80x heavier value-to-weight bulk, and zero fiber-optic velocity. At the foundational layer of Existential Sovereignty and Entity Decoupling, Physical Silver passed at Genesis (1.00 / 1.00). Forged in stellar nucleosynthesis prior to Earth’s formation with zero corporate founder, zero foundation treasury, zero ICO, and zero remote protocol kill-switch, physical silver held in direct bearer possession cannot be frozen or deleted by any software update or central bank decree.',
     'This sovereign elemental baseline is backed by a genuine adherence to the Thermodynamic Cost Floor (E > 0, scored 0.85 / 1.00). Extracting, crushing, and smelting roughly ~26,000 metric tons of silver annually requires continuous real-world diesel, mechanical, and electrical energy expenditure across global mines and refineries. However, complete thermodynamic honesty requires noting two structural supply vulnerabilities that deduct 0.15 compared to a mathematically capped Proof-of-Work ledger: first, Silver has no terminal supply cap in the Earth’s crust; second, roughly ~72% of all newly mined silver is produced not from primary silver mines, but as an inelastic byproduct of copper, lead, zinc, and gold extraction—meaning industrial base-metal mining continues dumping silver supply onto the market even when silver’s monetary demand fluctuates.',
     'On the invariant of Historical Immutability and the Physical Arrow of Time, Physical Silver scores 0.85 / 1.00. Its two stable isotopes (107Ag and 109Ag) are locked behind nuclear binding energy walls that make artificial transmutation economically impossible. Nevertheless, silver reacts chemically with atmospheric sulfur to form silver sulfide tarnish (Ag2S), and in wholesale bar markets (100-oz and 1,000-oz COMEX bars), silver’s density (10.49 g/cm³) is routinely spoofed using lead, molybdenum, or copper-core cladding—requiring ultrasonic, conductivity (eddy-current), or destructive drill assays while offering zero ability to cryptographically audit global vault inventories.',
-    'Under the stress of a wartime network partition, Physical Silver scores 0.55 / 1.00 on Dynamic Availability. For local, hand-to-hand civilian bartering during an electrical grid collapse, 1-oz silver coins are arguably more practical than gold for purchasing everyday groceries or fuel without electricity or internet. However, for cross-border or transoceanic settlement, silver’s ~80-to-1 gold-to-silver value ratio turns its physical mass into a logistical anchor: settling just $30 million in physical silver requires moving roughly 30 metric tons of metal across blockaded oceans and borders—collapsing remote wartime throughput to 0.0 TPS while sovereigns historically nationalize silver stocks (such as the US Silver Purchase Act and Executive Order 6814 of 1934).',
-    'Examining Silver’s State Machine Topology (0.35 / 1.00) and Thermodynamic Velocity (0.05 / 1.00) exposes why physical bulk destroys bearer decentralization at scale. Because storing $1,000,000 of wealth in physical silver weighs nearly one full metric ton (~900+ kg), ordinary citizens and institutions cannot easily transport or self-custody large silver balances—driving the overwhelming majority of global silver trading into centralized JPMorgan/LBMA custodian vaults, unallocated paper accounts, SLV ETF shares, and heavily leveraged COMEX paper futures contracts with zero native programmability. Moving tons of industrial metal via freighters and armored trucks at 20 knots cannot compete with Kaspa’s stateless Proof-of-Work BlockDAG settling weightless, cryptographically verified thermodynamic value globally in 100ms blocks (M = 1.0).',
-    'Evaluating these findings through the GRADE evidence certainty framework yields a High Certainty rating across geological, metallurgical, and monetary records—from supernova nucleosynthesis (107Ag/109Ag) and ~26,000-tonne annual extraction (~72% base-metal byproduct share) to Executive Order 6814 (1934) silver nationalization, ~1-ton-per-$1M storage bulk, COMEX paper derivative leverage, and the 0.0 BPS digital teleportation limit. Physical Silver scores a 3.65 out of 6.00 (60.8%) across the six thermodynamic invariants (01: 1.00, 02: 0.85, 03: 0.85, 04: 0.55, 05: 0.35, 06: 0.05), earning a compliance grade of C+. It remains a resilient analog barter coin for local blackouts, but its crushing physical weight per dollar makes it obsolete for high-velocity global commerce.'
+    'Under the stress of a wartime network partition, Physical Silver scores 0.60 / 1.00 on Dynamic Availability. For local, hand-to-hand civilian bartering during an electrical grid collapse, 1-oz silver coins are arguably more practical than gold for purchasing everyday groceries or fuel without electricity or internet. However, for cross-border or transoceanic settlement, silver’s ~80-to-1 gold-to-silver value ratio turns its physical mass into a logistical anchor: settling just $30 million in physical silver requires moving roughly 30 metric tons of metal across blockaded oceans and borders—collapsing remote wartime throughput to 0.0 TPS while sovereigns historically nationalize silver stocks (such as the US Silver Purchase Act and Executive Order 6814 of 1934).',
+    'Examining Silver’s State Machine Topology (0.40 / 1.00) and Thermodynamic Velocity (0.05 / 1.00) exposes how lower value-to-mass density slows physical settlement and destroys bearer decentralization at scale. Because storing $1,000,000 of wealth in physical silver weighs nearly one full metric ton (~900+ kg)—roughly ~85x more physical mass per dollar transferred than gold—settling equivalent purchasing power cannot ride compact air-courier parcels and instead requires multi-ton armored convoys, ocean container ships at 20 knots, multi-week depository load-out queues, and bar-by-bar intake assays. That bulk friction drives the overwhelming majority of global silver trading into centralized JPMorgan/LBMA custodian vaults, unallocated paper accounts, SLV ETF shares, and heavily leveraged COMEX paper futures contracts with zero native programmability, standing worlds apart from Kaspa’s stateless Proof-of-Work BlockDAG settling weightless, cryptographically verified thermodynamic value globally in 100ms blocks (M = 1.0).',
+    'Evaluating these findings through the GRADE evidence certainty framework yields a High Certainty rating across geological, metallurgical, and monetary records—from supernova nucleosynthesis (107Ag/109Ag) and ~26,000-tonne annual extraction (~72% base-metal byproduct share) to Executive Order 6814 (1934) silver nationalization, ~1-ton-per-$1M storage bulk, COMEX paper derivative leverage, and the value-density mass-freight bottleneck. Physical Silver scores a 3.75 out of 6.00 (62.5%) across the six thermodynamic invariants (01: 1.00, 02: 0.85, 03: 0.85, 04: 0.60, 05: 0.40, 06: 0.05), earning a compliance grade of C+. It remains a resilient analog barter coin for local blackouts, but its ~85x heavier mass per dollar than gold makes physical settlement dramatically slower and pushes global commerce into custodial paper.'
   ],
 
   KAS: [
@@ -3676,15 +3679,36 @@ export const GENIUS_FORENSIC_ESSAYS: Record<string, string[]> = {
   ]
 };
 
-// Automatically generates the locked-in 6-paragraph forensic Genius Mode essay for any preloaded or custom audit
+// Automatically generates the locked-in 6-paragraph forensic Genius Mode essay for any preloaded or custom audit,
+// guaranteeing Paragraph 6 always matches the harmonic bubble's exact grade and scores.
 export function getGeniusForensicParagraphs(auditObj: AuditData): string[] {
   if (!auditObj) return [];
-  if (Array.isArray(auditObj.geniusParagraphs) && auditObj.geniusParagraphs.length === 6) {
-    return auditObj.geniusParagraphs;
-  }
   const tk = String(auditObj.ticker || '').toUpperCase();
-  if (GENIUS_FORENSIC_ESSAYS[tk]) {
-    return GENIUS_FORENSIC_ESSAYS[tk];
+  const isSecretCompliant = inspectSecretRubricCompliance(auditObj).compliant;
+  const baseParas = isSecretCompliant
+    ? buildCanonicalGeniusParagraphs(auditObj, { preserveSecretGeniusProse: true })
+    : Array.isArray(auditObj.geniusParagraphs) && auditObj.geniusParagraphs.length === 6
+    ? [...auditObj.geniusParagraphs]
+    : GENIUS_FORENSIC_ESSAYS[tk]
+    ? [...GENIUS_FORENSIC_ESSAYS[tk]]
+    : buildCanonicalGeniusParagraphs(auditObj);
+  if (baseParas.length === 6) {
+    baseParas[5] = synchronizeConclusionProseWithBubble(baseParas[5], {
+      ticker: tk || auditObj.ticker,
+      name: auditObj.name,
+      certainty: auditObj.certainty,
+      totalScore: auditObj.totalScore,
+      grade: auditObj.grade,
+      scores: (auditObj.invariants || []).map((inv) => Number(inv?.score) || 0)
+    });
   }
-  return buildCanonicalGeniusParagraphs(auditObj);
+  return baseParas;
 }
+
+// Generates the concise 6-paragraph Secret-structured Normie Mode full audit,
+// guaranteeing Paragraph 6 always matches the harmonic bubble's exact grade and scores.
+export function getNormieForensicParagraphs(auditObj: AuditData): string[] {
+  if (!auditObj) return [];
+  return buildCanonicalNormieParagraphs(auditObj);
+}
+

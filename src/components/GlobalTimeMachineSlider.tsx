@@ -42,7 +42,7 @@ export function GlobalTimeMachineSlider({
   const [dragRatio, setDragRatio] = useState<number | null>(null);
   const [isHoldPopupOpen, setIsHoldPopupOpen] = useState(false);
 
-  const stopCount = GLOBAL_TIMELINE_STOPS.length; // 8 stops: 1913, 1971, 2000, 2008, 2016, 2020, 2024, Present
+  const stopCount = GLOBAL_TIMELINE_STOPS.length; // 8 stops: 1913, 1971, 2000, 2009, 2016, 2020, 2024, Present
   const maxIndex = stopCount - 1;
   const committedIndex = getGlobalTimelineStopIndex(value);
 
@@ -274,7 +274,7 @@ export function GlobalTimeMachineSlider({
           );
         })}
 
-        {/* 8 Floating Year Stops: 1913, 1971, 2000, 2008, 2016, 2020, 2024, Present */}
+        {/* 8 Floating Year Stops: 1913, 1971, 2000, 2009, 2016, 2020, 2024, Present */}
         <div className="relative z-[5] grid grid-cols-8 w-full h-full items-center">
           {GLOBAL_TIMELINE_STOPS.map((stop, idx) => {
             const isCoveredByThumb = idx === nearestStopIndex;
